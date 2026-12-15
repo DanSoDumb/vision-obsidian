@@ -8241,6 +8241,27 @@ body[data-tvj-look='liquid'].tvj-lq-frame.tvj-wallpaper .workspace-leaf-content[
 /* Original: the page's own glass pane would still grey the picture, so it goes clear (cards and side panels keep theirs) */
 body.tvj-lq-frame.tvj-wallpaper.tvj-wallraw .workspace .workspace-split.mod-root .workspace-tabs:is(*, #_) { background: transparent !important; }
 
+/* Glass on a picture (desktop): the glass blur only sees what is painted inside Obsidian's tab (its contain: strict and the
+   frame's isolated layers hide the workspace's picture), so the glass showed the picture sharp. The tab paints the same picture,
+   pinned to the window like the workspace's, and redraws the pane the frame lays beneath it, so nothing else changes. */
+@media (min-width: 641px) {
+  body.tvj-lq-frame.tvj-wallpaper:not(.is-mobile, .tvj-metal, .tvj-wallvideo) .workspace-split.mod-root .workspace-leaf-content:has(> .tvj-dashboard) {
+    background:
+      linear-gradient(color-mix(in srgb, var(--tvj-bg) var(--tvj-wallpaper-dim, 55%), transparent), color-mix(in srgb, var(--tvj-bg) var(--tvj-wallpaper-dim, 55%), transparent)) fixed,
+      var(--tvj-wallpaper, none) center / cover no-repeat fixed var(--tvj-bg);
+  }
+  body.tvj-lq-frame.tvj-wallpaper:not(.tvj-wallraw, .is-mobile, .tvj-metal, .tvj-wallvideo)[data-tvj-wall-top='bright'] .workspace-split.mod-root .workspace-leaf-content:has(> .tvj-dashboard) {
+    background:
+      linear-gradient(180deg, color-mix(in srgb, var(--tvj-bg) 66%, transparent) 0%, color-mix(in srgb, var(--tvj-bg) 56%, transparent) 40%, transparent 76%) fixed,
+      linear-gradient(color-mix(in srgb, var(--tvj-bg) var(--tvj-wallpaper-dim, 55%), transparent), color-mix(in srgb, var(--tvj-bg) var(--tvj-wallpaper-dim, 55%), transparent)) fixed,
+      var(--tvj-wallpaper, none) center / cover no-repeat fixed var(--tvj-bg);
+  }
+  body.tvj-lq-frame.tvj-wallpaper:not(.is-mobile, .tvj-metal, .tvj-wallvideo) .workspace-split.mod-root .workspace-leaf-content:has(> .tvj-dashboard)::before {
+    content: ""; position: absolute; inset: 8px 4px; z-index: -1; border-radius: 20px; pointer-events: none;
+    background: color-mix(in srgb, var(--tvj-card) 18%, transparent); box-shadow: var(--lq-rim), var(--lq-drop);
+  }
+}
+
 /* Original on a phone: the picture itself, without the scrim the other strengths add under the rows */
 @media (max-width: 640px) {
   body.tvj-lq-frame.tvj-wallpaper.tvj-wallraw .workspace,
