@@ -460,7 +460,8 @@ function smoothly(update, kind = 'page') {
   // Vision: a change of screen is a blur cross-fade under a top bar that holds still
   if (kind === 'page' && isLiquid()) kind = 'screen';
   // a real change of screen plays its entrance again (a small swap in place stays still)
-  if (kind !== 'swap' && kind !== 'still' && typeof document !== 'undefined' && document.querySelectorAll) for (const el of document.querySelectorAll('.tvj-soft')) el.classList.remove('tvj-soft');
+  // a dialog's own change leaves the page behind it alone (replaying the page's entrance there made it fade and redraw)
+  if (kind !== 'swap' && kind !== 'still' && !kind.startsWith('dialog') && typeof document !== 'undefined' && document.querySelectorAll) for (const el of document.querySelectorAll('.tvj-soft')) el.classList.remove('tvj-soft');
   const doc = typeof document !== 'undefined' ? document : null;
   // light motion skips the move too: it takes a picture of the whole window and cross-fades it
   // 'still' draws at once: for changes that also move the window's own panels, where a picture cross-fade would show two pages

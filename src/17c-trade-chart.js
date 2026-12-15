@@ -212,7 +212,17 @@ function tradeChart(t, tf = 'auto', key = '') {
   const fetchYahoo = (p) => {
     const url = `${YAHOO_CHART}${encodeURIComponent(symbol)}?period1=${Math.floor(p.from / 1000)}&period2=${Math.ceil(p.to / 1000)}&interval=${p.interval}&includePrePost=true`;
     if (!YAHOO_CACHE.has(url)) {
-      const ask = requestUrl({ url, headers: { 'User-Agent': 'Mozilla/5.0' }, throw: false }).then((res) => res.json);
+      // query1 first, then query2 (Yahoo sometimes rate-limits or answers one host with a non-JSON page); a failure is logged, not swallowed
+      const once = (u) => requestUrl({ url: u, headers: { 'User-Agent': 'Mozilla/5.0' }, throw: false }).then((res) => {
+        let json = null;
+        try { json = res.json; } catch (e) { /* not JSON */ }
+        if (res.status !== 200 || !json) throw new Error(`Yahoo ${res.status}`);
+        return json;
+      });
+      const ask = once(url).catch((e) => {
+        console.warn('Vision: price line', symbol, e && e.message);
+        return once(url.replace('//query1.', '//query2.'));
+      }).catch((e) => { console.warn('Vision: price line', symbol, e && e.message); throw e; });
       YAHOO_CACHE.set(url, ask.then((json) => {
         const pts = parseYahooRange(json);
         if (pts.length < 2) YAHOO_CACHE.delete(url);

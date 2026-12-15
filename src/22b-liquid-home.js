@@ -194,17 +194,15 @@ DashboardView.prototype.renderLiquidHome = function (root, allItems, groups) {
   const baseReadout = `${trades.length} ${tx(trades.length === 1 ? 'trade' : 'trades')}`;
   const readout = ruler.createDiv({ cls: 'tvj-vh-ruler-readout', text: baseReadout });
   const bars = ruler.createDiv({ cls: 'tvj-vh-ruler-bars', attr: { role: 'list', 'aria-label': baseReadout } });
-  const maxAbs = Math.max(1, ...slice.map((x) => Math.abs(netPnl(x.trade))));
+  const ticks = rulerTicks(slice.map((x) => ({ pnl: netPnl(x.trade), r: rMultiple(x.trade) })), 30, MONEY_FX.breakEven);
   const fmtDate = (iso) => {
     if (!iso) return '';
     const d = new Date(`${iso}T12:00:00`);
     return Number.isNaN(d.getTime()) ? iso : d.toLocaleDateString(LANG === 'vi' ? 'vi-VN' : 'en-US', { month: 'short', day: 'numeric' });
   };
-  for (const item of slice) {
+  slice.forEach((item, i) => {
     const tr = item.trade, p = netPnl(tr), rr = rMultiple(tr);
-    const kind = Math.abs(p) <= MONEY_FX.breakEven ? 'be' : p > 0 ? 'win' : 'loss';
-    const mag = rr !== null && Number.isFinite(rr) ? Math.min(1, Math.abs(rr) / 4) : Math.min(1, Math.abs(p) / maxAbs);
-    const h = kind === 'win' ? Math.round(22 + mag * 34) : kind === 'loss' ? Math.round(12 + mag * 20) : 10;
+    const { kind, h } = ticks[i];
     const sym = tr.symbol || '—';
     const detail = () => {
       const dateStr = fmtDate(tr.date);
@@ -216,7 +214,7 @@ DashboardView.prototype.renderLiquidHome = function (root, allItems, groups) {
     tick.addEventListener('mouseenter', () => readout.setText(detail()));
     tick.addEventListener('focus', () => readout.setText(detail()));
     if (item.file) tick.addEventListener('click', () => this.app.workspace.getLeaf(false).openFile(item.file));
-  }
+  });
   bars.addEventListener('mouseleave', () => readout.setText(baseReadout));
   bars.addEventListener('focusout', (e) => { if (!bars.contains(e.relatedTarget)) readout.setText(baseReadout); });
   const rFoot = ruler.createDiv({ cls: 'tvj-vh-ruler-foot' });

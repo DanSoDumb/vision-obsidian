@@ -20,6 +20,47 @@ function vcLook(settings, card = 'trade', third = 'chart') {
   const skins = ['glass', 'light', third].filter(Boolean);
   return { skin: skins.includes(raw) ? raw : 'glass', size: VC_SIZES[s.size] ? s.size : 'tall', chart: s.chart !== false, name: !!s.name };
 }
+/** What a card shows (Settings: visionCard.show): the price line's entry and exit dots, its stop and target lines, and
+ *  which facts sit under the result. Everything is on until you turn it off. */
+const VC_SHOW = { usd: true, marks: true, sl: true, tp: true, prices: true, size: true, r: true, held: true, setup: true, rules: true };
+function vcShown(settings) {
+  const s = (settings && settings.visionCard && settings.visionCard.show) || {};
+  const out = {};
+  for (const k of Object.keys(VC_SHOW)) out[k] = typeof s[k] === 'boolean' ? s[k] : VC_SHOW[k];
+  return out;
+}
+/** The stop and target lines a trade card can draw: [{ price, label }], only the ones that are on and known. */
+function vcLevels(t, show) {
+  const out = [];
+  if (show.sl && Number.isFinite(t.stop) && t.stop !== null) out.push({ price: Number(t.stop), label: 'SL' });
+  if (show.tp && Number.isFinite(t.target) && t.target !== null) out.push({ price: Number(t.target), label: 'TP' });
+  return out;
+}
+/** The price span a trade card's line is fitted to: the prices themselves and any level drawn, with a thin margin, so
+ *  the move fills its band instead of floating in the middle of it. */
+function vcPriceSpan(prices, levels) {
+  let lo = Math.min(...prices), hi = Math.max(...prices);
+  for (const l of levels || []) { lo = Math.min(lo, l.price); hi = Math.max(hi, l.price); }
+  const pad = (hi - lo || Math.abs(hi) * 0.001 || 1) * 0.07;
+  return { lo: lo - pad, hi: hi + pad };
+}
+/** Dashed level lines (SL, TP) across a box, each labelled at its right end. */
+function vcLevelLines(ctx, box, levels, Y, pal, micro) {
+  if (!levels || !levels.length) return;
+  ctx.save();
+  ctx.setLineDash([Math.max(3, box.h / 90), Math.max(6, box.h / 45)]);
+  ctx.lineWidth = Math.max(1, box.h / 400);
+  ctx.strokeStyle = pal.muted;
+  for (const l of levels) {
+    const y = Math.round(Y(l.price)) + 0.5;
+    ctx.beginPath(); ctx.moveTo(box.x, y); ctx.lineTo(box.x + box.w, y); ctx.stroke();
+    const ls = Math.max(9, Math.round(micro * 0.85));
+    const above = y - 6 - ls > box.y;
+    vcLabel(ctx, l.label, box.x + box.w, above ? y - 6 : y + ls + 4, ls, pal.muted, 'right');
+  }
+  ctx.restore();
+}
+
 function vcDim(settings) {
   const d = settings && settings.visionCard && settings.visionCard.dim;
   return typeof d === 'number' && Number.isFinite(d) ? Math.max(0, Math.min(0.9, d)) : 0.55;
@@ -202,7 +243,7 @@ function vcMarkDot(ctx, box, x, y, dot, pal, tone, filled, tag, below, micro) {
 }
 
 /** A price line in a box: the trade's stretch in the result's colour, dots and labels at the entry and exit. */
-function vcPriceLine(ctx, box, chart, t, pal, tone, progress = 1, micro = 11) {
+function vcPriceLine(ctx, box, chart, t, pal, tone, progress = 1, micro = 11, opts = {}) {
   const raw = (chart && chart.points) || [];
   if (raw.length < 2) return false;
   // the stretch around the trade, passing through the trade's own entry and exit
@@ -210,16 +251,16 @@ function vcPriceLine(ctx, box, chart, t, pal, tone, progress = 1, micro = 11) {
   const pts = view.points, marks = view;
   if (pts.length < 2) return false;
   const drawn = easeInOut(Math.max(0, Math.min(1, progress / 0.75)));
-  let lo = Infinity, hi = -Infinity;
-  for (const p of pts) { lo = Math.min(lo, p.price); hi = Math.max(hi, p.price); }
-  const pad = (hi - lo || Math.abs(hi) * 0.001 || 1) * 0.16;
-  lo -= pad; hi += pad;
+  const levels = opts.levels || [];
+  const { lo, hi } = vcPriceSpan(pts.map((p) => p.price), levels);
+  const marksOn = opts.marks !== false;
   const first = pts[0].ms, span = pts[pts.length - 1].ms - first;
   const X = (i) => box.x + (span > 0 ? (pts[i].ms - first) / span : i / (pts.length - 1)) * box.w;
   const Y = (v) => box.y + box.h - ((v - lo) / (hi - lo)) * box.h;
   const dot = Math.max(4, box.h / 26);
   ctx.save();
   if (drawn < 1) { ctx.beginPath(); ctx.rect(box.x - dot * 2, box.y - dot * 2 - micro, dot * 4 + box.w * drawn, box.h + dot * 4 + micro * 2); ctx.clip(); }
+  vcLevelLines(ctx, box, levels, Y, pal, micro);
   ctx.lineJoin = 'round';
   ctx.lineCap = 'round';
   ctx.lineWidth = Math.max(1.5, box.h / 90);
@@ -234,9 +275,10 @@ function vcPriceLine(ctx, box, chart, t, pal, tone, progress = 1, micro = 11) {
     for (let i = marks.entry; i <= marks.exit; i++) (i === marks.entry ? ctx.moveTo(X(i), Y(pts[i].price)) : ctx.lineTo(X(i), Y(pts[i].price)));
     ctx.stroke();
     const goUp = pts[marks.exit].price >= pts[marks.entry].price;
+    if (!marksOn) { ctx.restore(); return true; }
     if (X(marks.entry) <= box.x + box.w * drawn + 0.5) vcMarkDot(ctx, box, X(marks.entry), Y(pts[marks.entry].price), dot, pal, tone, false, tx('Entry'), goUp, micro);
     if (X(marks.exit) <= box.x + box.w * drawn + 0.5) vcMarkDot(ctx, box, X(marks.exit), Y(pts[marks.exit].price), dot, pal, tone, true, tx('Exit'), !goUp, micro);
-  } else if (marks.entry >= 0 && X(marks.entry) <= box.x + box.w * drawn + 0.5) {
+  } else if (marksOn && marks.entry >= 0 && X(marks.entry) <= box.x + box.w * drawn + 0.5) {
     vcMarkDot(ctx, box, X(marks.entry), Y(pts[marks.entry].price), dot, pal, tone, false, tx('Entry'), true, micro);
   }
   ctx.restore();
@@ -244,17 +286,18 @@ function vcPriceLine(ctx, box, chart, t, pal, tone, progress = 1, micro = 11) {
 }
 
 /** Direct Entry → Exit price vector when market bars are unavailable (older trades, weekends, or offline). */
-function vcDirectPriceLine(ctx, box, t, pal, tone, progress = 1, micro = 11) {
+function vcDirectPriceLine(ctx, box, t, pal, tone, progress = 1, micro = 11, opts = {}) {
   const entry = Number(t.entry), exit = Number(t.exit);
   if (t.pnlOnly || !Number.isFinite(entry) || !Number.isFinite(exit)) return false;
   const drawn = easeInOut(Math.max(0, Math.min(1, progress / 0.75)));
-  const lo = Math.min(entry, exit), hi = Math.max(entry, exit);
-  const pad = (hi - lo || Math.abs(entry) * 0.001 || 1) * 0.25;
-  const Y = (v) => box.y + box.h - ((v - (lo - pad)) / ((hi + pad) - (lo - pad))) * box.h;
+  const levels = opts.levels || [];
+  const { lo, hi } = vcPriceSpan([entry, exit], levels);
+  const Y = (v) => box.y + box.h - ((v - lo) / (hi - lo)) * box.h;
   const x0 = box.x + box.w * 0.14, x1 = box.x + box.w * 0.86;
   const y0 = Y(entry), y1 = Y(exit);
   const dot = Math.max(4, box.h / 26);
   ctx.save();
+  vcLevelLines(ctx, box, levels, Y, pal, micro);
   ctx.fillStyle = pal.line;
   ctx.fillRect(box.x, Math.round(y0), box.w, 1);
   const curX = x0 + (x1 - x0) * drawn, curY = y0 + (y1 - y0) * drawn;
@@ -266,6 +309,7 @@ function vcDirectPriceLine(ctx, box, t, pal, tone, progress = 1, micro = 11) {
   ctx.lineTo(curX, curY);
   ctx.stroke();
   const goUp = exit >= entry;
+  if (opts.marks === false) { ctx.restore(); return true; }
   vcMarkDot(ctx, box, x0, y0, dot, pal, tone, false, tx('Entry'), goUp, micro);
   if (drawn >= 0.99) vcMarkDot(ctx, box, x1, y1, dot, pal, tone, true, tx('Exit'), !goUp, micro);
   ctx.restore();
@@ -273,17 +317,17 @@ function vcDirectPriceLine(ctx, box, t, pal, tone, progress = 1, micro = 11) {
 }
 
 /** The facts under a trade's result, in order; empty ones are left out. Money is never among them with Hide P&L. */
-function vcTradeFacts(t) {
+function vcTradeFacts(t, show = VC_SHOW) {
   const out = [];
   const r = rMultiple(t);
-  if (!t.pnlOnly && Number.isFinite(Number(t.entry))) out.push(['Entry', tickPrice(t.entry)]);
-  if (!t.pnlOnly && Number.isFinite(Number(t.exit))) out.push(['Exit', tickPrice(t.exit)]);
-  if (!t.pnlOnly && t.qty) out.push(['Size', `${t.qty}${t.market === 'cfd' ? ' lot' : ''}`]);
-  if (r !== null) out.push(['R', `${r > 0 ? '+' : ''}${r.toFixed(2)}R`]);
-  if (t.duration > 0) out.push(['Held', shortDuration(t.duration)]);
-  if ((t.setups || []).length) out.push(['Setup', t.setups[0]]);
+  if (show.prices && !t.pnlOnly && Number.isFinite(Number(t.entry))) out.push(['Entry', tickPrice(t.entry)]);
+  if (show.prices && !t.pnlOnly && Number.isFinite(Number(t.exit))) out.push(['Exit', tickPrice(t.exit)]);
+  if (show.size && !t.pnlOnly && t.qty) out.push(['Size', `${t.qty}${t.market === 'cfd' ? ' lot' : ''}`]);
+  if (show.r && r !== null) out.push(['R', `${r > 0 ? '+' : ''}${r.toFixed(2)}R`]);
+  if (show.held && t.duration > 0) out.push(['Held', shortDuration(t.duration)]);
+  if (show.setup && (t.setups || []).length) out.push(['Setup', t.setups[0]]);
   const rules = tradeRules(t);
-  if (rules.total) out.push(['Rules kept', `${rules.kept} / ${rules.total}`]);
+  if (show.rules && rules.total) out.push(['Rules kept', `${rules.kept} / ${rules.total}`]);
   return out;
 }
 
@@ -382,6 +426,65 @@ function vcSpark(ctx, box, values, pal, tone, progress = 1) {
   return true;
 }
 
+/** Bars around a zero line, one per value (a day: one per trade; a week: one per day). A win stands above the line,
+ *  a loss hangs below it, each as tall as its size against the largest, so a big win and a small loss look different.
+ *  The zero line sits where the largest win and loss put it. `labels` (short, optional) go under the bars. */
+function vcBars(ctx, box, values, pal, progress = 1, micro = 11, labels = null) {
+  const vals = (values || []).map((v) => (Number.isFinite(v) ? v : 0));
+  if (!vals.length) return false;
+  const up = Math.max(0, ...vals), down = Math.max(0, ...vals.map((v) => -v));
+  const labelH = labels && labels.length === vals.length ? micro * 2 : 0;
+  const area = { x: box.x, y: box.y, w: box.w, h: box.h - labelH };
+  const span = up + down || 1;
+  const zero = area.y + area.h * (up / span || (down ? 0 : 1));
+  const grow = easeInOut(Math.max(0, Math.min(1, progress / 0.75)));
+  const slot = area.w / vals.length;
+  const bw = Math.max(2, Math.min(slot * 0.56, area.h * 0.12));
+  ctx.save();
+  ctx.fillStyle = pal.line;
+  ctx.fillRect(area.x, Math.round(zero), area.w, 1);
+  vals.forEach((v, i) => {
+    const h = (Math.abs(v) / span) * area.h * grow;
+    const x = area.x + slot * i + (slot - bw) / 2;
+    const tone = pal[VC_TONE[vcOutcome(v)]];
+    if (h >= 1) {
+      vcRound(ctx, x, v >= 0 ? zero - h : zero + 1, bw, h, Math.min(bw / 2, h / 2, 999));
+      ctx.fillStyle = tone;
+      ctx.fill();
+    } else {
+      ctx.beginPath(); ctx.arc(x + bw / 2, zero, Math.max(2, bw / 4), 0, Math.PI * 2); ctx.fillStyle = tone; ctx.fill();
+    }
+    if (labelH && labels[i]) vcLabel(ctx, labels[i], x + bw / 2 + vcLabelHalf(ctx, labels[i], micro), box.y + box.h - micro * 0.2, micro, pal.muted, 'right');
+  });
+  ctx.restore();
+  return true;
+}
+/** Half a micro-label's width, to centre it under a bar. */
+function vcLabelHalf(ctx, text, size) {
+  const t = String(text).toUpperCase();
+  ctx.font = `500 ${size}px ${VC_MONO}`;
+  return (ctx.measureText(t).width + size * 0.14 * Math.max(0, t.length - 1)) / 2;
+}
+
+/** What a period card draws in its middle: a day has one bar per trade in the order taken (an equity line over one
+ *  day says little), a week one bar per trading day, and a month its equity line. `null` when there is nothing. */
+function vcPeriodChart(trades, unit, useR) {
+  const sorted = [...(trades || [])].sort(byTime);
+  const value = (t) => { const v = useR ? rMultiple(t) : netPnl(t); return Number.isFinite(v) ? v : 0; };
+  if (!sorted.length) return null;
+  if (unit === 'day') return { kind: 'bars', values: sorted.map(value), labels: sorted.length <= 12 ? sorted.map((_, i) => String(i + 1)) : null };
+  if (unit === 'week') {
+    const byDay = new Map();
+    for (const t of sorted) byDay.set(t.date, (byDay.get(t.date) || 0) + value(t));
+    const days = [...byDay.keys()].sort();
+    const names = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+    return { kind: 'bars', values: days.map((d) => byDay.get(d)), labels: days.map((d) => tx(names[new Date(`${d}T12:00:00`).getDay()])) };
+  }
+  if (sorted.length < 2) return null;
+  let run = 0;
+  return { kind: 'line', values: [0, ...sorted.map((t) => (run += value(t)))] };
+}
+
 /** The layout Vision's cards share: an eyebrow (a big word and a micro tag), the hero figure, the accent word with a
  *  note beside it, an optional line of text, something in the middle (a price line, an equity line, a calendar), then
  *  the facts grid. Wide cards put the facts on the right. `c`: { pal, tone, right, eyebrow, tag, hero, word, wordNote,
@@ -462,15 +565,22 @@ function vcHeroCard(canvas, o, c) {
   }
   // the facts, then the middle in what is left
   const limit = c.limit ?? (wide ? 6 : W === H ? 4 : 6);
-  const shown = (c.facts || []).slice(0, limit);
+  let shown = (c.facts || []).slice(0, limit);
   const cellH = u * (wide ? 9.6 : 10.5) * (pal.tile ? 1.22 : 1.12);
   const gap = u * 1.6;
-  const gridH = vcGridHeight(shown.length, cellH, gap);
   // `sideMiddle`: on a wide card the middle takes the right column and the facts sit under the hero
   const side = wide && c.sideMiddle;
-  const grid = side ? { x: left.x, y: box.y + box.h - gridH, w: left.w }
-    : wide ? { x: right.x, y: right.y + (right.h - gridH) / 2, w: right.w } : { x: box.x, y: box.y + box.h - gridH, w: box.w };
-  const space = (wide && !side ? box.y + box.h : grid.y - u * 4) - y;
+  const place = () => {
+    const gridH = vcGridHeight(shown.length, cellH, gap);
+    const grid = side ? { x: left.x, y: box.y + box.h - gridH, w: left.w }
+      : wide ? { x: right.x, y: right.y + (right.h - gridH) / 2, w: right.w } : { x: box.x, y: box.y + box.h - gridH, w: box.w };
+    return { grid, space: (wide && !side ? box.y + box.h : grid.y - u * 4) - y };
+  };
+  let { grid, space } = place();
+  // `middleMin` (in u): the middle keeps at least this much height, a row of facts giving way for it
+  if (c.middle && !side && c.middleMin) while (space < u * c.middleMin && shown.length > 2) { shown = shown.slice(0, shown.length - (shown.length % 2 || 2)); ({ grid, space } = place()); }
+  // facts under the hero give way, a row at a time, rather than run into the result
+  if (side) while (grid.y < y && shown.length > 2) { shown = shown.slice(0, shown.length - (shown.length % 2 || 2)); ({ grid, space } = place()); }
   if (side && c.middle) c.middle(ctx, right, { u, micro });
   else if (c.middle && space > u * 10) c.middle(ctx, { x: left.x, y: y + u, w: left.w, h: Math.min(space - u * 2, c.middleMax || u * 30) }, { u, micro });
   vcFactsGrid(ctx, grid, shown, pal, u, micro, cellH, gap);
@@ -491,6 +601,8 @@ function drawVisionTradeCard(canvas, t, o) {
   const heroFit = o.hideMoney ? r : vcSignedMoney(pnl);
   const hero = progress >= 1 ? heroFit : o.hideMoney ? (r ? vcSignedR(rMultiple(t) * counted) : r) : vcSignedMoney(vcCount(pnl, counted));
   const side = String(t.direction || '').toUpperCase();
+  const show = vcShown(o.settings);
+  const line = { levels: vcLevels(t, show), marks: show.marks };
   vcHeroCard(canvas, o, {
     pal, tone,
     right: [t.date, t.time].filter(Boolean).join(' · '),
@@ -498,13 +610,16 @@ function drawVisionTradeCard(canvas, t, o) {
     tag: side ? tx(side === 'SHORT' ? 'Short' : 'Long') : '',
     hero, heroFit,
     word: tx(VC_WORD[outcome]),
-    wordNote: o.hideMoney ? '' : r,
-    facts: vcTradeFacts(t).filter(([k]) => !(k === 'R' && o.hideMoney && hero)),
+    wordNote: o.hideMoney || !show.r ? '' : r,
+    facts: vcTradeFacts(t, show).filter(([k]) => !(k === 'R' && o.hideMoney && hero)),
+    sideMiddle: !!o.showChart && !t.pnlOnly, // chart first: on a wide card the line takes the right column, the facts sit under the result
+    middleMin: 24, middleMax: o.h * 0.5, // the price line gets a tall band, so a trade reads as a move and not a flat stroke
     middle: !o.showChart || t.pnlOnly ? null : (ctx, b, k) => {
       const m = (k && k.micro) || 11;
-      if (o.chart && o.chart.points && o.chart.points.length >= 2) return vcPriceLine(ctx, b, o.chart, t, pal, tone, progress, m);
+      // the fetched line when it draws, the trade's own entry and exit otherwise (a share card never goes without its line)
+      if (o.chart && o.chart.points && o.chart.points.length >= 2 && vcPriceLine(ctx, b, o.chart, t, pal, tone, progress, m, line)) return true;
       if (o.loading) { vcLabel(ctx, tx('Loading price line…'), b.x, b.y + b.h / 2, m, pal.muted, 'left', b.w); return true; }
-      return vcDirectPriceLine(ctx, b, t, pal, tone, progress, m);
+      return vcDirectPriceLine(ctx, b, t, pal, tone, progress, m, line);
     },
   });
 }
@@ -549,7 +664,9 @@ function drawVisionPeriodCard(canvas, d, o) {
     word: d.count ? tx(VC_WORD[outcome]) : tx('No trades'),
     note: d.message || '',
     facts: vcPeriodFacts(d, useR),
-    middle: d.equity && d.equity.length >= 2 ? (ctx, b) => vcSpark(ctx, b, d.equity, pal, tone, o.progress === undefined ? 1 : o.progress) : null,
+    middleMin: d.chart ? 22 : 0, middleMax: o.h * 0.42,
+    middle: d.chart && d.chart.kind === 'bars' ? (ctx, b, k) => vcBars(ctx, b, d.chart.values, pal, o.progress === undefined ? 1 : o.progress, (k && k.micro) || 11, d.chart.labels)
+      : (d.chart ? d.chart.values : d.equity) && (d.chart ? d.chart.values : d.equity).length >= 2 ? (ctx, b) => vcSpark(ctx, b, d.chart ? d.chart.values : d.equity, pal, tone, o.progress === undefined ? 1 : o.progress) : null,
   });
 }
 
@@ -635,6 +752,29 @@ async function vcKeep(modal, patch) {
   if (modal.vcLive && modal.vcLive.apply(patch)) return saved;
   await saved;
   rerender(modal);
+}
+
+/** A labelled row of on/off chips, each saved under visionCard.show (several can be on at once). `items`: [[key, label]];
+ *  the row is left out when no item is given (a trade with no stop and no target has no Stop or Target chip). */
+function vcToggles(modal, parent, label, items) {
+  if (!items.length) return null;
+  const row = parent.createDiv({ cls: 'tvj-chart-row tvj-vc-row' });
+  row.createDiv({ cls: 'tvj-tf-label', text: tx(label) });
+  const liquid = isLiquid();
+  const box = row.createDiv({ cls: liquid ? 'vk-tabs vk-vc-seg' : 'tvj-seg', attr: { role: 'group', 'aria-label': tx(label) } });
+  for (const [key, text] of items) {
+    const b = box.createEl('button', { cls: liquid ? 'vk-tab' : '', attr: { type: 'button' } });
+    if (liquid) b.createSpan({ cls: 'vk-tab-text', text: tx(text) }); else b.setText(tx(text));
+    const paint = () => { const on = vcShown(modal.plugin.settings)[key]; b.toggleClass(liquid ? 'is-active' : 'is-on', on); b.setAttribute('aria-pressed', String(on)); };
+    paint();
+    b.addEventListener('click', () => {
+      const show = { ...vcShown(modal.plugin.settings) };
+      show[key] = !show[key];
+      vcKeep(modal, { show });
+      paint();
+    });
+  }
+  return row;
 }
 
 /** A labelled segment row of choices. */
@@ -1203,9 +1343,15 @@ TradeCardModal.prototype.renderVisionTrade = function renderVisionTrade(contentE
     card: 'trade',
     third: ['chart', 'Replay'],
     label: `${t.symbol} ${t.direction} ${tx('card')}`,
-    draw: (canvas, o) => drawVisionTradeCard(canvas, t, { ...o, hideMoney: !!settings.hideMoney, showChart: o.chart || vcLook(settings, 'trade').skin === 'chart', chart: state.chart, loading: state.loading }),
+    draw: (canvas, o) => drawVisionTradeCard(canvas, t, { ...o, hideMoney: !!settings.hideMoney || (!vcShown(settings).usd && rMultiple(t) !== null), showChart: o.chart || vcLook(settings, 'trade').skin === 'chart', chart: state.chart, loading: state.loading }),
     // Replay always has the line: it is what moves
-    rows: (controls, look) => { if (look.skin !== 'chart') vcSeg(controls, 'Price line', [[true, 'Show'], [false, 'Hide']], look.chart, (v) => { vcKeep(this, { chart: v }); if (v) loadChart(); }); },
+    rows: (controls, look) => {
+      if (look.skin !== 'chart') vcSeg(controls, 'Price line', [[true, 'Show'], [false, 'Hide']], look.chart, (v) => { vcKeep(this, { chart: v }); if (v) loadChart(); });
+      // what the line and the card show; a chip only for what this trade has
+      if (!t.pnlOnly) vcToggles(this, controls, 'Line', [['marks', 'Entry · exit'], ...(Number.isFinite(t.stop) && t.stop !== null ? [['sl', 'Stop loss']] : []), ...(Number.isFinite(t.target) && t.target !== null ? [['tp', 'Target']] : [])]);
+      const hasR = rMultiple(t) !== null;
+      vcToggles(this, controls, 'Show', [...(hasR && !settings.hideMoney ? [['usd', '$']] : []), ...(hasR ? [['r', 'R']] : []), ...(!t.pnlOnly && t.qty ? [['size', 'Size']] : []), ...(t.duration > 0 ? [['held', 'Hold']] : [])]);
+    },
     actions: (actions) => { actions.createEl('button', { text: tx('Copy summary') }).addEventListener('click', () => copyTradeSummary(this.plugin, [t])); },
     saveName: (look) => `${t.date} ${t.symbol} ${t.direction} ${look.skin === 'light' ? 'report' : 'card'}`,
   });
@@ -1221,7 +1367,7 @@ PeriodCardModal.prototype.renderVisionPeriod = function renderVisionPeriod(conte
   const build = () => {
     const c = cur();
     const useR = !!settings.hideMoney || this.hideMoney;
-    return { ...periodFacts(c.trades, useR), ...vcPeriodExtra(c.trades, useR), rules: rulesKeptStats(c.trades), label: c.info.label, title: c.info.title, message: this.message };
+    return { ...periodFacts(c.trades, useR), ...vcPeriodExtra(c.trades, useR), chart: c.info.unit ? vcPeriodChart(c.trades, c.info.unit, useR) : null, rules: rulesKeptStats(c.trades), label: c.info.label, title: c.info.title, message: this.message };
   };
   let d = build();
   vcDialog(this, contentEl, {

@@ -302,10 +302,10 @@ function wrappedOpen(allTrades, monday, opener, weekListTrades) {
   };
   pauseBtn.addEventListener('click', togglePause);
 
-  const paint = () => {
+  const paint = () => { // the last card's segment shows full: the story has ended there
     root.style.setProperty('--w-fg', cards[cur].fg); root.style.setProperty('--w-bg', cards[cur].bg);
     root.style.setProperty('--w-glow', cards[cur].glow || 'rgba(90,212,154,0.22)');
-    fills.forEach((f, i) => { f.style.transform = `scaleX(${i < cur || (reduced() && i === cur) ? 1 : i === cur ? Math.min(1, elapsed / WRAPPED_MS) : 0})`; });
+    fills.forEach((f, i) => { f.style.transform = `scaleX(${i < cur || ((reduced() || cur === last) && i === cur) ? 1 : i === cur ? Math.min(1, elapsed / WRAPPED_MS) : 0})`; });
     prevArrow.disabled = cur <= 0;
     nextArrow.disabled = cur >= last;
   };

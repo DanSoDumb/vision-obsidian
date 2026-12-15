@@ -330,9 +330,9 @@ function filterPeriod(trades, period, today = new Date()) {
 function periodLabel(period, trades) {
   const picked = parseRange(period);
   if (picked) return picked.from === picked.to ? picked.from : `${picked.from} → ${picked.to}`;
-  if (!trades.length) return PERIODS[period];
+  if (!trades.length) return tx(PERIODS[period]);
   const dates = trades.map((t) => t.date).sort();
   const range = dates[0] === dates[dates.length - 1] ? dates[0] : `${dates[0]} → ${dates[dates.length - 1]}`;
-  return period === 'all' ? range : `${PERIODS[period]} · ${range}`;
+  return period === 'all' ? range : `${tx(PERIODS[period])} · ${range}`;
 }
 

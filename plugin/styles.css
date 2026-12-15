@@ -2676,6 +2676,13 @@ button.tvj-select-pill.is-clock { justify-content: center; font-variant-numeric:
 .tvj-import-name { font-size: 13.5px; font-weight: 600; color: var(--tvj-text); word-break: break-word; }
 .tvj-import-drop.has-file { border-style: solid; border-color: color-mix(in srgb, var(--tvj-accent) 45%, transparent); background: color-mix(in srgb, var(--tvj-accent) 6%, transparent); }
 .tvj-import-drop.has-file .tvj-import-icon { color: var(--tvj-accent); }
+.tvj-import-tj-modal .tvj-tf-drop.tvj-import-drop { min-height: 150px; gap: 6px; }
+.tvj-import-tj-link:is(*, #_) { min-height: 44px; margin-top: 8px; font-size: 12px; background: none; box-shadow: none; border: 0; color: var(--tvj-muted); cursor: pointer; padding: 0 4px; }
+.tvj-import-tj-link:hover { color: var(--text-normal); }
+.tvj-import-tj-modal .tvj-tf-drop.tvj-import-drop.has-file { min-height: 72px; }
+.tvj-import-tj-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px 16px; }
+.tvj-import-tj-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 12px; }
+.tvj-import-tj-modal .tvj-import-tj-actions button:is(*, #_) { min-height: 44px; }
 .tvj-import .tvj-zone-row .setting-item-control { flex-wrap: nowrap; }
 .tvj-import .tvj-zone-row .setting-item-control > button.tvj-select-pill { flex: 1 1 0; min-width: 0; }
 .tvj-modal .tvj-import-platforms { gap: 5px; margin: 2px 0 6px; }
@@ -4260,7 +4267,7 @@ body[data-tvj-look='liquid'] .tvj-lq-home .tvj-vh-hud .tvj-lq-pagetitle:is(*, #_
 body[data-tvj-look='liquid'] .tvj-lq-an-bigtitle:is(*, #_) { font-weight: var(--vk-head-weight); letter-spacing: var(--vk-head-track); line-height: 0.96; padding-top: 0.06em; }
 .tvj-lab-curtain-name:is(*, #_) { font-weight: var(--vk-head-weight, 800); letter-spacing: var(--vk-head-track, -0.035em); text-transform: uppercase; word-spacing: 0.06em; padding-top: 0.24em; } /* the box hides overflow at line-height 1: Vietnamese marks over capitals (Ả, Ề, Ể) need room above, and the wider word space keeps Đ's bar off the G before it */
 #tvj-intro .tvj-intro-word:is(*, #_) { font-weight: var(--vk-head-weight, 800); letter-spacing: var(--vk-head-track, -0.035em); }
-.tvj-wrapped-head:is(*, #_) { font-family: var(--tvj-display); font-size: clamp(22px, 3.6vw, 44px); font-weight: var(--vk-head-weight, 800); letter-spacing: -0.03em; text-transform: uppercase; line-height: 1.02; }
+.tvj-wrapped-head:is(*, #_) { font-family: var(--tvj-display); font-size: clamp(22px, 3.6vw, 44px); font-weight: var(--vk-head-weight, 800); letter-spacing: -0.03em; text-transform: uppercase; line-height: 1.18; } /* room for Vietnamese marks above and below capitals (Ạ, Ủ) */
 /* lab audit: a highlighted row follows its box's curve (inner radius = outer radius less the gap) */
 body[data-tvj-look="liquid"] .tvj-scope-sheet { --sheet-r: 20px; --sheet-gap: 6px; border-radius: var(--sheet-r); padding: var(--sheet-gap); }
 body[data-tvj-look="liquid"] .tvj-scope-sheet .tvj-sheet-item { border-radius: calc(var(--sheet-r) - var(--sheet-gap)); }
@@ -4555,12 +4562,12 @@ body.tvj-lq-frame.tvj-wallpaper:not(.tvj-wallraw)[data-tvj-wall-top='bright'] .w
 .tvj-wrapped-top { position: absolute; z-index: 3; top: 22px; left: 12px; right: 12px; display: flex; align-items: center; justify-content: space-between; gap: 10px; padding-left: 4px; font-family: var(--w-mono); font-size: 11px; letter-spacing: 0.14em; text-transform: uppercase; }
 .tvj-wrapped-top-left, .tvj-wrapped-top-right { display: flex; align-items: center; gap: 8px; min-width: 0; }
 .tvj-wrapped-weeknav { display: inline-flex; align-items: center; gap: 4px; padding: 2px 6px; border: 1px solid color-mix(in srgb, currentColor 22%, transparent); border-radius: 999px; background: color-mix(in srgb, currentColor 5%, transparent); }
-.tvj-wrapped-weeklbl { font-size: 10.5px; letter-spacing: 0.1em; opacity: 0.85; padding: 0 4px; white-space: nowrap; }
+.tvj-wrapped-weeklbl { font-size: 11px; letter-spacing: 0.1em; opacity: 0.85; padding: 0 4px; white-space: nowrap; }
 .tvj-wrapped button { border-radius: 0; box-shadow: none; color: inherit; font: inherit; cursor: pointer; }
 .tvj-wrapped .tvj-wrapped-icon { width: 32px; height: 32px; padding: 0; border: 0; border-radius: 999px; background: transparent; display: inline-flex; align-items: center; justify-content: center; opacity: 0.85; }
 .tvj-wrapped .tvj-wrapped-icon:hover:not(:disabled) { opacity: 1; background: color-mix(in srgb, currentColor 14%, transparent); }
 .tvj-wrapped .tvj-wrapped-icon:disabled { opacity: 0.25; cursor: default; }
-.tvj-wrapped .tvj-wrapped-share-pill { display: inline-flex; align-items: center; gap: 6px; height: 32px; padding: 0 13px; border: 1px solid color-mix(in srgb, currentColor 32%, transparent); border-radius: 999px; background: color-mix(in srgb, currentColor 8%, transparent); font-size: 10.5px; letter-spacing: 0.12em; text-transform: uppercase; }
+.tvj-wrapped .tvj-wrapped-share-pill { display: inline-flex; align-items: center; gap: 6px; height: 32px; padding: 0 13px; border: 1px solid color-mix(in srgb, currentColor 32%, transparent); border-radius: 999px; background: color-mix(in srgb, currentColor 8%, transparent); font-size: 11px; letter-spacing: 0.12em; text-transform: uppercase; }
 .tvj-wrapped .tvj-wrapped-share-pill:hover { background: color-mix(in srgb, currentColor 18%, transparent); }
 .tvj-wrapped .tvj-wrapped-share-ic svg { width: 13px; height: 13px; display: block; }
 .tvj-wrapped .tvj-wrapped-close { width: 40px; height: 40px; padding: 0; border: 0; border-radius: 999px; background: transparent; box-shadow: none; color: inherit; font-size: 26px; line-height: 1; }
@@ -4587,7 +4594,7 @@ body.tvj-lq-frame.tvj-wallpaper:not(.tvj-wallraw)[data-tvj-wall-top='bright'] .w
 .tvj-wrapped-kicker { font-family: var(--w-mono); font-size: 12px; letter-spacing: 0.14em; text-transform: uppercase; opacity: 0.78; }
 /* the big number never breaks inside itself: it stays on one line and shrinks to the card's width (--w-chars is its length) */
 .tvj-wrapped-body { container-type: inline-size; }
-.tvj-wrapped-num { --w-fit: calc(100cqi / (var(--w-chars, 6) * 0.55)); font-size: min(clamp(64px, 14vw, 190px), var(--w-fit)); font-weight: 300; line-height: 0.92; letter-spacing: -0.05em; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.tvj-wrapped-num { --w-fit: calc(100cqi / (var(--w-chars, 6) * 0.55)); font-size: min(clamp(64px, 14vw, 190px), var(--w-fit)); font-weight: 300; line-height: 1.04; letter-spacing: -0.05em; font-variant-numeric: tabular-nums; white-space: nowrap; }
 .tvj-wrapped-card.is-intro .tvj-wrapped-num,
 .tvj-wrapped-card.is-persona .tvj-wrapped-num { font-size: min(clamp(44px, 9.5vw, 126px), var(--w-fit)); }
 .tvj-wrapped-sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
@@ -4605,7 +4612,7 @@ body.tvj-lq-frame.tvj-wallpaper:not(.tvj-wallraw)[data-tvj-wall-top='bright'] .w
 .tvj-wrapped-barlbl { font-family: var(--w-mono); font-size: 10px; letter-spacing: 0.12em; text-transform: uppercase; opacity: 0.65; }
 .tvj-wrapped-bento { display: grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); gap: 10px; max-width: 760px; margin-top: 6px; }
 .tvj-wrapped-tile { padding: 12px 14px; border: 1px solid color-mix(in srgb, currentColor 18%, transparent); border-radius: 14px; background: color-mix(in srgb, currentColor 5%, transparent); display: flex; flex-direction: column; gap: 4px; min-width: 0; }
-.tvj-wrapped-tile-lbl { font-family: var(--w-mono); font-size: 10px; letter-spacing: 0.12em; text-transform: uppercase; opacity: 0.68; }
+.tvj-wrapped-tile-lbl { font-family: var(--w-mono); font-size: 11px; letter-spacing: 0.12em; text-transform: uppercase; opacity: 0.68; }
 .tvj-wrapped-tile-val { font-size: clamp(16px, 2.2vw, 22px); font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-variant-numeric: tabular-nums; }
 .tvj-wrapped-plot svg { display: block; width: 100%; max-width: 900px; height: auto; max-height: 22vh; overflow: visible; }
 .tvj-wrapped-line { fill: none; stroke: currentColor; stroke-width: 4.5; stroke-linecap: round; stroke-linejoin: round; }
@@ -4621,7 +4628,7 @@ body.tvj-lq-frame.tvj-wallpaper:not(.tvj-wallraw)[data-tvj-wall-top='bright'] .w
 .tvj-wrapped-open { background: #0b0d12; color: #f4f1ea; border-color: #0b0d12; cursor: pointer; }
 .tvj-wrapped-open:hover { background: #1d2a8a; border-color: #1d2a8a; }
 .tvj-wrapped-open:focus-visible { outline: 2px solid var(--tvj-accent, currentColor); outline-offset: 2px; }
-@media (max-width: 600px) { .tvj-wrapped-body { padding: 88px 16px 28px; } .tvj-wrapped-arrow { display: none; } .tvj-wrapped-num { font-size: min(clamp(52px, 20vw, 108px), var(--w-fit)); } .tvj-wrapped-card.is-intro .tvj-wrapped-num, .tvj-wrapped-card.is-persona .tvj-wrapped-num { font-size: min(clamp(36px, 13vw, 76px), var(--w-fit)); } .tvj-wrapped-top { font-size: 10.5px; } .tvj-wrapped-brand { display: none; } .tvj-wrapped-bento { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (max-width: 600px) { .tvj-wrapped-body { padding: 88px 16px 28px; } .tvj-wrapped-arrow { display: none; } .tvj-wrapped-num { font-size: min(clamp(52px, 20vw, 108px), var(--w-fit)); } .tvj-wrapped-card.is-intro .tvj-wrapped-num, .tvj-wrapped-card.is-persona .tvj-wrapped-num { font-size: min(clamp(36px, 13vw, 76px), var(--w-fit)); } .tvj-wrapped-top { font-size: 11px; } .tvj-wrapped-brand { display: none; } .tvj-wrapped-bento { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 /* adapted for main: the Dashboard's "View your Vision Wrapped" button is a glass pill like the screen's other controls (the lab's is solid ink); the story itself keeps its colour fields */
 body[data-tvj-look='liquid'] .tvj-dashboard .tvj-wrapped-open:is(*, #_) { background: var(--lq-glass); color: var(--tvj-text); border-color: transparent; border-radius: 999px; box-shadow: var(--lq-rim), var(--lq-drop); }
 body[data-tvj-look='liquid'] .tvj-dashboard .tvj-wrapped-open:hover:is(*, #_) { background: var(--lq-glass-strong); border-color: transparent; }
@@ -6177,7 +6184,7 @@ body[data-tvj-look='liquid'] .tvj-soft, body[data-tvj-look='liquid'] .tvj-soft *
   padding-top: 6px;
   border-top: 1px solid color-mix(in srgb, var(--tvj-text) 12%, transparent);
   font-family: var(--tvj-mono, ui-monospace, monospace);
-  font-size: 9.5px;
+  font-size: 11px;
   letter-spacing: 0.14em;
   text-transform: uppercase;
   color: color-mix(in srgb, var(--tvj-text) 40%, transparent);
@@ -6189,6 +6196,19 @@ body[data-tvj-look='liquid'] .tvj-soft, body[data-tvj-look='liquid'] .tvj-soft *
   .tvj-lq-home .tvj-vh-ruler { align-items: flex-start; max-width: 100%; width: 100%; }
   .tvj-lq-home .tvj-vh-ruler-bars { justify-content: flex-start; height: 42px; overflow: hidden; }
   .tvj-lq-home .tvj-vh-tick:is(*, #_) { height: calc(var(--th, 20px) * 0.72); }
+}
+/* ---- the home ruler, two-sided: wins rise from a midline and losses fall, sized by R (or P&L) ---- */
+.tvj-lq-home .tvj-vh-ruler-bars:is(*, #_) { position: relative; align-items: center; height: 68px; }
+.tvj-lq-home .tvj-vh-ruler-bars:is(*, #_)::before { content: ''; position: absolute; left: 0; right: 0; top: 50%; height: 1px; background: color-mix(in srgb, var(--tvj-text) 14%, transparent); pointer-events: none; }
+.tvj-lq-home .tvj-vh-tick.is-win:is(*, #_) { margin: 0 0 var(--th, 20px) 0 !important; transform-origin: bottom center; border-radius: 2px 2px 0 0 !important; }
+.tvj-lq-home .tvj-vh-tick.is-loss:is(*, #_) { margin: var(--th, 20px) 0 0 0 !important; transform-origin: top center; border-radius: 0 0 2px 2px !important; background: color-mix(in srgb, var(--tvj-text) 30%, transparent) !important; }
+.tvj-lq-home .tvj-vh-tick:is(*, #_) { height: var(--th, 20px) !important; min-height: 0 !important; max-height: none !important; }
+.tvj-lq-home .tvj-vh-tick.is-be:is(*, #_) { transform-origin: center; }
+@media (max-width: 759px) {
+  .tvj-lq-home .tvj-vh-ruler-bars:is(*, #_) { height: 52px; }
+  .tvj-lq-home .tvj-vh-tick:is(*, #_) { height: calc(var(--th, 20px) * 0.72) !important; }
+  .tvj-lq-home .tvj-vh-tick.is-win:is(*, #_) { margin-bottom: calc(var(--th, 20px) * 0.72) !important; }
+  .tvj-lq-home .tvj-vh-tick.is-loss:is(*, #_) { margin-top: calc(var(--th, 20px) * 0.72) !important; }
 }
 .tvj-lq-home .tvj-vh-kicker { margin-bottom: 14px; animation: lq-vision-text 0.88s var(--vh-slow) 0.07s backwards; }
 .tvj-lq-home .tvj-vh-total { font-size: clamp(4em, 15vw, 11.5em); font-weight: 200; line-height: 0.86; letter-spacing: -0.06em; font-variant-numeric: tabular-nums; animation: lq-vision-in 0.99s var(--vh-slow) 0.05s backwards; }
@@ -6529,7 +6549,7 @@ body .tvj-dashboard.tvj-lq-journal .tvj-lq-symbol { font-family: var(--vh-mono);
 body .tvj-dashboard.tvj-lq-journal .tvj-lq-trade { animation: lq-vision-in 0.61s var(--vh-slow) backwards; }
 body .tvj-dashboard.tvj-lq-journal .tvj-lq-day { border-top-color: var(--vh-line); }
 /* the trade detail drawer: a plain sheet with a hairline edge, mono title, no boxes inside */
-body .tvj-dashboard .tvj-lq-drawer { border-radius: 0; background: color-mix(in srgb, var(--tvj-bg) 94%, transparent); backdrop-filter: blur(28px); -webkit-backdrop-filter: blur(28px); box-shadow: none; border-left: 1px solid var(--vh-line); }
+body .tvj-dashboard .tvj-lq-drawer { top: var(--tvj-drawer-top, 0px); height: calc(var(--tvj-drawer-h, 100vh) - var(--tvj-drawer-top, 0px)); margin-top: 0; border-top: 1px solid var(--vh-line); border-radius: 0; background: color-mix(in srgb, var(--tvj-bg) 94%, transparent); backdrop-filter: blur(28px); -webkit-backdrop-filter: blur(28px); box-shadow: none; border-left: 1px solid var(--vh-line); }
 body .tvj-lq-drawer-bar { border-bottom: 1px solid var(--vh-line); }
 body .tvj-lq-drawer-title { font-family: var(--vh-mono); font-size: 11px; letter-spacing: 0.14em; text-transform: uppercase; }
 body .tvj-lq-drawer-body :is(.tvj-card, .tvj-tile, .tvj-glance-card, .tvj-poster) { background: none; box-shadow: none; border-radius: 0; border: 0; border-top: 1px solid var(--vh-line); backdrop-filter: none; -webkit-backdrop-filter: none; }
@@ -6886,7 +6906,7 @@ body[data-tvj-look='liquid'] .tvj-dashboard:not(.tvj-lq-journal, .tvj-lq-home, .
 body[data-tvj-look='liquid'] .tvj-dashboard:not(.tvj-lq-journal, .tvj-lq-home, .tvj-lq-page, .tvj-lq-room) .tvj-table tbody tr:hover { background: color-mix(in srgb, var(--tvj-text) 5%, transparent); }
 body[data-tvj-look='liquid'] .tvj-dashboard:not(.tvj-lq-journal, .tvj-lq-home, .tvj-lq-page, .tvj-lq-room) :not(.tvj-head) > button:not(.tvj-tab):not(.clickable-icon):not([class*='tvj-player-']):not(.tvj-nav-item), button.tvj-prompt { font-family: var(--vh-mono); font-size: 0.68em; font-weight: 500; letter-spacing: 0.12em; text-transform: uppercase; border-radius: 999px; }
 body[data-tvj-look='liquid'] .tvj-dashboard:not(.tvj-lq-journal, .tvj-lq-home, .tvj-lq-page, .tvj-lq-room) :is(input[type='text'], input[type='search'], input:not([type])) { border-radius: 999px; background: transparent; box-shadow: inset 0 0 0 1px var(--vh-line); border: 0; }
-body[data-tvj-look='liquid'] .tvj-dashboard :is(.tvj-music-now-title) { font-size: 2.6em; font-weight: 300; letter-spacing: -0.04em; line-height: 1; }
+body[data-tvj-look='liquid'] .tvj-dashboard :is(.tvj-music-now-title) { font-size: 2.6em; font-weight: 300; letter-spacing: -0.04em; line-height: 1.16; }
 body[data-tvj-look='liquid'] .tvj-dashboard .tvj-player-times { font-family: var(--vh-mono); font-size: 10.5px; letter-spacing: 0.1em; }
 
 /* ===== Vision pass 14: every dialog speaks the Vision language =====
@@ -7199,7 +7219,7 @@ body[data-tvj-look='liquid'] .tvj-ses-tl-card[hidden] { display: none; }
    hairline rows with Geist Mono keys scroll on the right. Flat throughout (hairlines, no tiles of glass), so the two languages never mix. */
 body[data-tvj-look='liquid'] .tvj-dashboard .tvj-lq-drawer.tvj-vh-sheet.has-shot { width: min(1040px, calc(100vw - 48px)); }
 body[data-tvj-look='liquid'] .tvj-vh-sheet.has-shot .tvj-lq-drawer-body { display: grid; grid-template-columns: minmax(0, 1.25fr) minmax(300px, 1fr); gap: 0; padding: 0; }
-body[data-tvj-look='liquid'] .tvj-vh-sheet-media { position: sticky; top: 0; align-self: start; height: calc(var(--tvj-drawer-h, 100vh) - 64px); display: flex; align-items: center; justify-content: center; padding: 18px; border-right: 1px solid var(--vh-line); }
+body[data-tvj-look='liquid'] .tvj-vh-sheet-media { position: sticky; top: 0; align-self: start; height: calc(var(--tvj-drawer-h, 100vh) - var(--tvj-drawer-top, 0px) - 64px); display: flex; align-items: flex-start; justify-content: center; padding: 18px; border-right: 1px solid var(--vh-line); }
 body[data-tvj-look='liquid'] .tvj-vh-sheet-media img { max-width: 100%; max-height: 100%; object-fit: contain; display: block; border-radius: 0; box-shadow: 0 0 0 1px var(--vh-line); }
 body[data-tvj-look='liquid'] .tvj-vh-sheet.has-shot .tvj-vh-sheet-rows { padding: 14px 18px 28px; min-width: 0; }
 body[data-tvj-look='liquid'] .tvj-vh-sheet .tvj-lq-to-row { padding: 9px 0; border-bottom: 1px solid var(--vh-line); align-items: baseline; }
@@ -7326,7 +7346,7 @@ body .tvj-lq-home > :is(.tvj-vh-list, .tvj-vh-glass) { margin-bottom: 44px; }
   body[data-tvj-look='liquid'] .tvj-music .tvj-player.tvj-stage { flex-direction: column; align-items: stretch; gap: 20px; padding: 22px 18px; }
   body[data-tvj-look='liquid'] .tvj-music .tvj-stage .tvj-player-cover { align-self: center; width: min(240px, 66vw); height: min(240px, 66vw); }
   body[data-tvj-look='liquid'] .tvj-music .tvj-player-info { width: 100%; }
-  body[data-tvj-look='liquid'] .tvj-dashboard.tvj-music .tvj-music-now-title { font-size: 1.9em; line-height: 1.08; white-space: normal; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
+  body[data-tvj-look='liquid'] .tvj-dashboard.tvj-music .tvj-music-now-title { font-size: 1.9em; line-height: 1.16; white-space: normal; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
   body[data-tvj-look='liquid'] .tvj-music .tvj-stage .tvj-music-keys { flex-wrap: wrap; justify-content: center; gap: 6px 10px; }
   body[data-tvj-look='liquid'] .tvj-music .tvj-stage .tvj-music-keys .tvj-key-icon { width: 44px; height: 44px; }
   body[data-tvj-look='liquid'] .tvj-music .tvj-stage .tvj-volume { flex: 1 0 100%; width: auto; margin: 6px 0 0; }
@@ -10276,6 +10296,20 @@ body.is-mobile.tvj-lq-frame[data-tvj-look='liquid'] .workspace-drawer .view-cont
     padding-block: 4px 8px;
     margin-bottom: 4px;
   }
+  /* phone taps reach 44px: the trade row's text links, the Trade Gate gear, the setup choices and a tag's remove cross */
+  body.tvj-lq-frame[data-tvj-look='liquid'] button.tvj-lq-act-link { font-size: 11px; }
+  body.tvj-lq-frame[data-tvj-look='liquid'] button.tvj-lq-act-link::before { content: ''; position: absolute; inset: -13px -5px; }
+  body.tvj-lq-frame[data-tvj-look='liquid'] .tvj-gate-cfg-btn:is(*, #_) { position: relative; }
+  body.tvj-lq-frame[data-tvj-look='liquid'] .tvj-gate-cfg-btn::before { content: ''; position: absolute; inset: -9px 0; }
+  body.tvj-lq-frame #tvj-setup :is(.tvj-setup-choice, .tvj-setup-nav button):is(*, #_) { min-height: 44px; }
+  body.tvj-lq-frame .vk-tag-chip .tvj-tag-x:is(*, #_) { position: relative; }
+  body.tvj-lq-frame .vk-tag-chip .tvj-tag-x::before { content: ''; position: absolute; inset: -11px; }
+  /* a dialog's footer wraps on a phone: its buttons take a full row instead of spilling past the edge */
+  body.tvj-lq-frame .modal .vk-modal-foot > .setting-item-info:has(> .setting-item-name:empty):is(*, #_) { flex: none; }
+  body.tvj-lq-frame .modal .vk-modal-foot:is(*, #_) { flex-wrap: wrap; }
+  body.tvj-lq-frame .modal .vk-modal-foot > .setting-item-control:is(*, #_) { flex: 1 1 100%; width: auto; min-width: 0; }
+  /* the row-break spacer needs a wrapping head; on a phone the head stays on one line, so it would squeeze the profile row */
+  body.tvj-lq-frame[data-tvj-look='liquid'] .tvj-dashboard > .tvj-head::after { content: none; display: none; }
   body.tvj-lq-frame[data-tvj-look='liquid'] .tvj-dashboard .tvj-head > .tvj-liquid-profile {
     width: 100%;
     justify-content: space-between;
@@ -10364,8 +10398,8 @@ body.is-mobile.tvj-lq-frame[data-tvj-look='liquid'] .workspace-drawer .view-cont
   }
   body.tvj-lq-frame[data-tvj-look='liquid'] .tvj-lq-dock .vk-dock-tab .vk-dock-label:is(*, #_):is(*, #_),
   body.tvj-lq-frame[data-tvj-look='liquid'] .tvj-lq-dock .tvj-lq-tab-label:is(*, #_):is(*, #_) {
-    font-size: 8.5px;
-    letter-spacing: 0.02em;
+    font-size: 10.5px;
+    letter-spacing: 0;
     line-height: 1.15;
     padding-inline: 0;
     white-space: nowrap;
@@ -10374,10 +10408,10 @@ body.is-mobile.tvj-lq-frame[data-tvj-look='liquid'] .workspace-drawer .view-cont
   }
   body.tvj-lq-frame[data-tvj-look='liquid'] .tvj-lq-dock button.vk-dock-fab:is(*, #_) {
     position: relative;
-    width: 38px;
-    height: 38px;
-    min-width: 38px;
-    min-height: 38px;
+    width: 44px;
+    height: 44px;
+    min-width: 44px;
+    min-height: 44px;
     margin-left: 10px;
     border-radius: 10px !important;
     background: var(--vk-ink, var(--tvj-text));
@@ -10448,3 +10482,55 @@ body.is-mobile.tvj-lq-frame[data-tvj-look='liquid'] .workspace-drawer .view-cont
     border-bottom-right-radius: 0 !important;
   }
 }
+
+/* ---- One glass, everywhere (2026-12-15): the home carousel's pane, measured live (blur 20px saturate 1.5, the page
+   colour at 55% under a faint top-lit gradient, a lit rim and a long soft drop), on every Journal surface, the filter
+   sheet and Vision's dialogs. Rounded throughout: panels 40px, trade cards 32px, rows, bars and buttons as pills. ---- */
+body[data-tvj-look='liquid'] {
+  --vg-fill: linear-gradient(160deg, color-mix(in srgb, var(--tvj-text) 5%, transparent), color-mix(in srgb, var(--tvj-text) 1%, transparent)), color-mix(in srgb, var(--tvj-bg) 55%, transparent);
+  --vg-blur: blur(20px) saturate(1.5);
+  --vg-rim: inset 0 1px 0 rgba(255, 255, 255, 0.18);
+  --vg-shadow: var(--vg-rim), 0 30px 70px -30px rgba(0, 0, 0, 0.6);
+}
+body[data-tvj-look='liquid'] :is(
+  .tvj-lq-journal .vk-strip, .tvj-lq-journal .tvj-lq-toolbar, .tvj-lq-journal .tvj-select-bar,
+  .tvj-lq-journal .tvj-lq-trade, .tvj-lq-journal .tvj-lq-row, .tvj-lq-an-section .tvj-lq-home-card,
+  .tvj-filter-sheet, .modal.tvj-modal:not(.tvj-palette)
+):is(*, #_) {
+  background: var(--vg-fill) !important;
+  backdrop-filter: var(--vg-blur) !important;
+  -webkit-backdrop-filter: var(--vg-blur) !important;
+  box-shadow: var(--vg-shadow) !important;
+  border: 0 !important;
+}
+body[data-tvj-look='liquid'] :is(.tvj-lq-journal .vk-strip, .tvj-lq-an-section .tvj-lq-home-card, .tvj-filter-sheet, .modal.tvj-modal:not(.tvj-palette)):is(*, #_) { border-radius: 40px !important; }
+body[data-tvj-look='liquid'] .tvj-lq-journal .vk-strip:is(*, #_) { overflow: hidden; padding: 4px 8px; }
+body[data-tvj-look='liquid'] .tvj-lq-journal .tvj-lq-trade:is(*, #_) { border-radius: 32px !important; padding: 20px 24px !important; }
+body[data-tvj-look='liquid'] .tvj-lq-journal .tvj-lq-trade .tvj-lq-shot:is(*, #_) { border-radius: 20px; overflow: hidden; }
+body[data-tvj-look='liquid'] .tvj-lq-journal :is(.tvj-lq-row, .tvj-lq-toolbar, .tvj-select-bar):is(*, #_) { border-radius: 999px !important; }
+body[data-tvj-look='liquid'] .tvj-lq-journal .tvj-lq-row:is(*, #_) { padding: 10px 20px !important; }
+body[data-tvj-look='liquid'] .tvj-lq-journal .tvj-lq-toolbar :is(.tvj-scope-pill, .tvj-scope-add, .tvj-scope-group, .tvj-lq-seg, .tvj-lq-seg-btn, .tvj-lq-btn, .dropdown, select, button, .tvj-lq-search, input):is(*, #_) { border-radius: 999px !important; }
+body[data-tvj-look='liquid'] .tvj-lq-journal .tvj-lq-toolbar:is(*, #_) { padding: 8px 10px; }
+body[data-tvj-look='liquid'] .tvj-lq-journal :is(.tvj-lq-cards, .tvj-lq-rows):is(*, #_) { display: grid; gap: 12px; }
+/* the Select bar: one floating glass pill, the count on the left, pill buttons on the right */
+body[data-tvj-look='liquid'] .tvj-lq-journal .tvj-select-bar:is(*, #_) { top: 8px; padding: 8px 8px 8px 24px; margin-bottom: 16px; min-height: 56px; }
+body[data-tvj-look='liquid'] .tvj-lq-journal .tvj-select-bar button:is(*, #_) { border-radius: 999px !important; min-height: 40px; padding: 0 16px; }
+/* picked: a brighter pane and a clear ring, still the same glass */
+body[data-tvj-look='liquid'] .tvj-lq-journal :is(.tvj-lq-trade, .tvj-lq-row).is-picked:is(*, #_) {
+  background: linear-gradient(160deg, color-mix(in srgb, var(--tvj-text) 12%, transparent), color-mix(in srgb, var(--tvj-text) 4%, transparent)), color-mix(in srgb, var(--tvj-bg) 55%, transparent) !important;
+  box-shadow: var(--vg-shadow), inset 0 0 0 1.5px color-mix(in srgb, var(--tvj-text) 55%, transparent) !important;
+}
+/* the tick box gets its own corner, clear of the grade */
+body[data-tvj-look='liquid'] .tvj-lq-journal .tvj-lq-trade.is-selecting:is(*, #_) { padding-left: 58px !important; }
+body[data-tvj-look='liquid'] .tvj-lq-journal .tvj-lq-trade .tvj-pick-box:is(*, #_) { top: 24px; left: 24px; width: 18px; height: 18px; }
+body[data-tvj-look='liquid'] .tvj-filter-sheet :is(button, .tvj-filter-chip, .tvj-select-pill, input, select):is(*, #_) { border-radius: 999px !important; }
+body[data-tvj-look='liquid'] .tvj-lq-journal :is(.tvj-lq-trade, .tvj-lq-row) :is(.tvj-lq-chip, .tvj-lq-grade, .tvj-lq-side):is(*, #_) { border-radius: 999px !important; }
+@media (prefers-reduced-transparency: reduce) {
+  body[data-tvj-look='liquid'] :is(.tvj-lq-journal .vk-strip, .tvj-lq-journal .tvj-lq-toolbar, .tvj-lq-journal .tvj-select-bar, .tvj-lq-journal .tvj-lq-trade, .tvj-lq-journal .tvj-lq-row, .tvj-lq-an-section .tvj-lq-home-card, .tvj-filter-sheet, .modal.tvj-modal:not(.tvj-palette)):is(*, #_) { background: color-mix(in srgb, var(--tvj-bg) 92%, var(--tvj-text)) !important; backdrop-filter: none !important; -webkit-backdrop-filter: none !important; }
+}
+@media (max-width: 640px) {
+  body[data-tvj-look='liquid'] .tvj-lq-journal .tvj-lq-trade:is(*, #_) { border-radius: 26px !important; padding: 16px 18px !important; }
+  body[data-tvj-look='liquid'] .tvj-lq-journal .vk-strip:is(*, #_), body[data-tvj-look='liquid'] .tvj-filter-sheet:is(*, #_) { border-radius: 28px !important; }
+  body[data-tvj-look='liquid'] .tvj-lq-journal :is(.tvj-select-bar, .tvj-lq-toolbar):is(*, #_) { border-radius: 28px !important; padding: 10px 12px; }
+}
+

@@ -67,7 +67,8 @@ function parseStamp(value) {
     let hour = Number(m[4]);
     if (m[6]) hour = (hour % 12) + (m[6].toUpperCase() === 'PM' ? 12 : 0);
     const pad = (n) => String(n).padStart(2, '0');
-    return { date: `${m[3]}-${pad(m[1])}-${pad(m[2])}`, time: `${pad(hour)}:${m[5]}` };
+    const [mo, d] = Number(m[1]) > 12 ? [m[2], m[1]] : [m[1], m[2]]; // 14/12/2026 can only be day first
+    return { date: `${m[3]}-${pad(mo)}-${pad(d)}`, time: `${pad(hour)}:${m[5]}` };
   }
   return null;
 }
@@ -81,7 +82,8 @@ function stampMs(value) {
   if (!m) return NaN;
   let hour = Number(m[4]);
   if (m[7]) hour = (hour % 12) + (m[7].toUpperCase() === 'PM' ? 12 : 0);
-  return Date.UTC(+m[3], +m[1] - 1, +m[2], hour, +m[5], +(m[6] || 0));
+  const [mo, d] = +m[1] > 12 ? [+m[2], +m[1]] : [+m[1], +m[2]]; // 14/12/2026 can only be day first
+  return Date.UTC(+m[3], mo - 1, d, hour, +m[5], +(m[6] || 0));
 }
 
 // ---------- time zones for imports ----------

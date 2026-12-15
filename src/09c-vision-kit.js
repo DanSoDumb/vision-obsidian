@@ -34,6 +34,7 @@ function vkTabs(parent, items, current, go, opts = {}) {
     b.addEventListener('click', () => { if (opts.again || !b.hasClass('is-active')) go(key); });
     row.vkTabs.set(key, b);
   }
+  row.vkSet = (key) => vkTabsSet(row, key);
   return row;
 }
 /** Lights one tab of a vkTabs row (the others go off). */

@@ -91,6 +91,10 @@ JournalView.prototype.drawDetail = function (root, items, slide) {
 
 /** The panel is as tall as the screen and sits against its right edge, not inside the centred column. */
 JournalView.prototype.sizeDetail = function (root, anchor) {
+  // it opens below the top navigation, so the screen names stay visible and clickable while a trade is open
+  const head = root.querySelector(':scope > .tvj-head');
+  const top = head && head.offsetParent ? head.offsetHeight : 0;
+  anchor.style.setProperty('--tvj-drawer-top', `${top}px`);
   anchor.style.setProperty('--tvj-drawer-h', `${root.clientHeight}px`);
   anchor.style.setProperty('--tvj-drawer-edge', `${-Math.max(0, Math.round((root.clientWidth - anchor.clientWidth) / 2))}px`);
 };

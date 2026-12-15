@@ -543,7 +543,7 @@ class NewTradeModal extends ThemedModal {
     const pad = (n) => String(n).padStart(2, '0');
     this.f = {
       date: `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`, time: `${pad(now.getHours())}:${pad(now.getMinutes())}`,
-      symbol: 'NQ', direction: 'long', entry: '', exit: '', stop: '', moveBe: '', qty: '1', pointValue: '20', fees: '0',
+      symbol: 'NQ', direction: 'long', entry: '', exit: '', stop: '', moveBe: '', target: '', qty: '1', pointValue: '20', fees: '0',
       account: plugin.settings.lastAccount || '', setups: '', tags: '', mistakes: '', thesis: '', notes: '', exitTime: '', exitDate: '',
       market: plugin.settings.lastMarket === 'cfd' ? 'cfd' : 'futures', pnlOverride: '',
       pnlOnly: false, pnl: '', // pnl: the P&L before fees, when it is typed in instead of prices
@@ -557,7 +557,7 @@ class NewTradeModal extends ThemedModal {
       const t = item.trade;
       Object.assign(this.f, {
         date: t.date, time: t.time, symbol: t.symbol, direction: t.direction, entry: String(t.entry), exit: String(t.exit),
-        stop: t.stop === null ? '' : String(t.stop), moveBe: Number.isFinite(t.moveBe) ? String(t.moveBe) : '', qty: String(t.qty), pointValue: String(t.pointValue), fees: String(t.fees),
+        stop: t.stop === null ? '' : String(t.stop), moveBe: Number.isFinite(t.moveBe) ? String(t.moveBe) : '', target: Number.isFinite(t.target) ? String(t.target) : '', qty: String(t.qty), pointValue: String(t.pointValue), fees: String(t.fees),
         account: t.account, setups: (t.setups || []).join(', '), tags: t.tags.join(', '), mistakes: t.mistakes.join(', '),
       });
       this.duration = t.duration; // kept as it is unless a new exit time is typed
@@ -818,8 +818,9 @@ class NewTradeModal extends ThemedModal {
       price('Stop loss', 'stop', 'optional, for R');
       if (!this.f.scaledOut) text('Size', 'qty', '1 contract, or 0.10 lot');
       else at.createDiv();
-      const more = fold(exec, 'exec', 'More', !!(this.f.moveBe || this.f.exitDate || this.f.exitTime || this.f.scaledOut || Number(this.f.fees)));
+      const more = fold(exec, 'exec', 'More', !!(this.f.moveBe || this.f.target || this.f.exitDate || this.f.exitTime || this.f.scaledOut || Number(this.f.fees)));
       if (LQ) grid(more);
+      price('Take profit', 'target', 'optional, your target');
       price('Move SL to BE', 'moveBe', 'optional, break-even price');
       formSetting(at).setName('Value of a 1.0 move ($)').addText((c) => {
         pointValueInput = c;
@@ -1160,6 +1161,7 @@ class NewTradeModal extends ThemedModal {
       date: f.date.trim(), time: f.time.trim() || '00:00', symbol: f.symbol.trim().toUpperCase(), direction: f.direction,
       entry: pnlOnly ? 0 : num(f.entry), exit: pnlOnly ? 0 : parts ? parts.exit : num(f.exit), stop: !pnlOnly && Number.isFinite(num(f.stop)) ? num(f.stop) : null,
       moveBe: !pnlOnly && Number.isFinite(num(f.moveBe)) ? num(f.moveBe) : null,
+      target: !pnlOnly && Number.isFinite(num(f.target)) ? num(f.target) : null,
       qty: pnlOnly ? 1 : parts ? parts.qty : num(f.qty), exits: parts && parts.legs ? parts.legs : [], pointValue: pnlOnly ? instrumentValue(f.market, f.symbol.trim().toUpperCase()) || 1 : num(f.pointValue), fees,
       account: f.account.trim(), setups: [...new Set(list(f.setups))], tags: list(f.tags), mistakes: list(f.mistakes),
       thesis: f.thesis.trim(), notes: f.notes.trim(), reviewed: false, review: [],
@@ -1193,6 +1195,7 @@ class NewTradeModal extends ThemedModal {
                 : !parts && !typed('exit') ? ['exit', 'Type the exit price.']
                   : !Number.isFinite(trade.exit) ? ['exit', 'The exit price is not a number: type it like 29,830.25.']
                     : typed('stop') && !Number.isFinite(num(f.stop)) ? ['stop', 'The stop loss is not a number: fix it, or leave it empty.']
+                    : typed('target') && !Number.isFinite(num(f.target)) ? ['target', 'The take profit is not a number: fix it, or leave it empty.']
                       : !(trade.qty > 0) ? ['qty', 'Type the size: 1 contract, or 0.10 lot.']
                         : !(trade.pointValue > 0) ? ['pointValue', 'The value of a 1.0 move must be a number above 0.']
                           : typed('fees') && !Number.isFinite(num(f.fees)) ? ['fees', 'Fees must be a number, for example 3.78 (or 0).']
@@ -1423,6 +1426,9 @@ class ImportCsvModal extends ThemedModal {
         chip.addEventListener('click', () => { this.platform = f.id; this.render(); });
       }
     }
+    // moving over from True Journal: its backup folder has its own import (trades and accounts, no settings)
+    const tj = source.createEl('button', { cls: 'tvj-import-tj-link', text: `${tx('Coming from True Journal? Import its backup')} →` });
+    tj.addEventListener('click', () => { this.close(); new ImportTrueJournalModal(this.app, this.plugin).open(); });
     const trades = this.plugin.getTrades().map((x) => x.trade);
     const info = this.plugin.settings.accountInfo || {};
     const known = [...new Set([...(this.plugin.settings.accounts || []), ...this.plugin.allAccounts(trades)])].filter((a) => a && a !== NO_ACCOUNT).sort((a, b) => a.localeCompare(b));
@@ -1653,7 +1659,7 @@ class PackageModal extends ThemedModal {
       controls.createEl('button', { text: tx('Choose by period instead') }).addEventListener('click', () => { this.pickedItems = null; this.render(); });
     } else {
       const period = controls.createEl('select', { cls: 'dropdown' });
-      for (const [id, label] of Object.entries(EXPORT_PERIODS)) period.createEl('option', { text: label, value: id });
+      for (const [id, label] of Object.entries(EXPORT_PERIODS)) period.createEl('option', { text: tx(label), value: id });
       period.value = this.period;
       period.addEventListener('change', () => { this.period = period.value; this.render(); });
       plugin.scopeSelect(controls, own.map((x) => x.trade), groups, this.accountScope, (v) => { this.accountScope = v; this.render(); });

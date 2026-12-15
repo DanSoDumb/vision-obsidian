@@ -407,8 +407,10 @@ function readTradeRows(rows, opts) {
     if (!side && Number.isFinite(qty) && qty > 0 && c.has('direction') && /^-|short/i.test(String(c.get(r, 'qty')))) side = -1;
     if (!side && Number.isFinite(pnl) && pnl !== 0 && exit !== entry) side = Math.sign((exit - entry) * pnl);
     qty = Math.abs(qty);
-    const inAt = opts.keepClock ? String(c.get(r, 'inAt') || c.get(r, 'outAt') || '') : timeOf(c, r, c.has('inAt') ? 'inAt' : 'outAt', null, dayFirst);
-    const outAt = opts.keepClock ? String(c.get(r, 'outAt') || '') : timeOf(c, r, 'outAt', null, dayFirst);
+    // keepClock keeps the file's own clock, but a day-first date is still turned around (14/12/2026 is 14 December)
+    const kept = (v) => (dayFirst ? String(v).replace(/^\s*(\d{1,2})\/(\d{1,2})\/(\d{4}),?\s*/, (_, d, m, y) => `${y}-${pad2(m)}-${pad2(d)} `).trim() : String(v));
+    const inAt = opts.keepClock ? kept(c.get(r, 'inAt') || c.get(r, 'outAt') || '') : timeOf(c, r, c.has('inAt') ? 'inAt' : 'outAt', null, dayFirst);
+    const outAt = opts.keepClock ? kept(c.get(r, 'outAt') || '') : timeOf(c, r, 'outAt', null, dayFirst);
     return { id: c.get(r, 'id'), inAt, outAt, symbol: c.get(r, 'symbol'), side, entry, exit, qty, stop: cleanNumber(c.get(r, 'stop')),
       fees: feesOf(c, r), pnl };
   });

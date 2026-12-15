@@ -232,6 +232,7 @@ function renderLiquidTradeOverview(el, trade, on = {}) {
     for (const e of ins) row(rows, t.direction === 'short' ? 'Sell' : 'Buy', e);
     for (const e of outs) row(rows, t.direction === 'short' ? 'Buy' : 'Sell', e);
     if (t.stop !== null) row(rows, 'Stop', tickPrice(t.stop));
+    if (Number.isFinite(t.target)) row(rows, 'Take profit', tickPrice(t.target));
     if (Number.isFinite(t.moveBe)) row(rows, 'Move SL to BE', tickPrice(t.moveBe), 'is-be');
     if (t.duration > 0) row(rows, 'Held', shortDuration(t.duration));
   };

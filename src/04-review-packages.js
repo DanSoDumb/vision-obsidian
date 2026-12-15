@@ -67,7 +67,7 @@ async function unzipFiles(buffer) {
     const method = v.getUint16(at + 10, true), size = v.getUint32(at + 20, true);
     const nameLen = v.getUint16(at + 28, true), extraLen = v.getUint16(at + 30, true), commentLen = v.getUint16(at + 32, true);
     const local = v.getUint32(at + 42, true);
-    const name = dec.decode(bytes.subarray(at + 46, at + 46 + nameLen));
+    const name = dec.decode(bytes.subarray(at + 46, at + 46 + nameLen)).replace(/\\/g, '/'); // zips made on Windows can write folders with a backslash
     at += 46 + nameLen + extraLen + commentLen;
     if (name.endsWith('/') || name.startsWith('__MACOSX/')) continue;
     const start = local + 30 + v.getUint16(local + 26, true) + v.getUint16(local + 28, true);

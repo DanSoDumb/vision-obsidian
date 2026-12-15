@@ -393,11 +393,11 @@ class MusicView extends ItemView {
     const at = times.createSpan({ text: '0:00' });
     const total = times.createSpan({ text: '0:00' });
     const keys = info.createDiv({ cls: 'tvj-options tvj-music-keys' });
-    const previous = keys.createEl('button', { text: 'Previous' });
-    const toggle = keys.createEl('button', { text: 'Play', cls: 'mod-cta' });
-    const next = keys.createEl('button', { text: 'Next' });
+    const previous = keys.createEl('button', { text: tx('Previous') });
+    const toggle = keys.createEl('button', { text: tx('Play'), cls: 'mod-cta' });
+    const next = keys.createEl('button', { text: tx('Next') });
     dressPlayer(card, cover, info, previous, toggle, next);
-    const reveal = keys.createEl('button', { text: 'Show video' });
+    const reveal = keys.createEl('button', { text: tx('Show video') });
     this.plugin.mountSaveButtons(keys, this, 'tvj-music-save');
     this.plugin.mountLyrics(info, this, true);
 

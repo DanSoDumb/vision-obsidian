@@ -247,7 +247,7 @@ function wrappedStory(allTrades, monday, cash = money, opts = {}) {
     cards.push({
       kind: 'setup',
       kicker: wrSay('Signature setup', 'Setup chủ lực'),
-      value: `${Math.round((topSetup.wins / topSetup.count) * 100)}% WR`,
+      value: wrSay(`${Math.round((topSetup.wins / topSetup.count) * 100)}% WR`, `${Math.round((topSetup.wins / topSetup.count) * 100)}% thắng`),
       ghost: `×${topSetup.count}`,
       headline: topSetup.name,
       sub: wrSay(`${n(topSetup.count)} · ${cash(topSetup.net)} net on this setup.`, `${n(topSetup.count)} · ròng ${cash(topSetup.net)} với setup này.`),
@@ -290,7 +290,7 @@ function wrappedStory(allTrades, monday, cash = money, opts = {}) {
     kicker: wrSay('Trading archetype', 'Chân dung tuần'),
     value: archetype.name,
     ghost: pfStr !== '—' ? pfStr : `${Math.round(s.winRate)}%`,
-    headline: archetype.name,
+    headline: wrSay('Your style this week', 'Phong cách tuần này'), // the archetype is the big word already; not said twice
     italic: archetype.italic,
     sub: archetype.line,
     bento: [

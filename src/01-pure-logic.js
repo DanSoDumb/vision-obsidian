@@ -85,6 +85,20 @@ const MONEY_WHOLE = new Intl.NumberFormat('en-US', { minimumFractionDigits: 0, m
 const MONEY_CENTS = new Intl.NumberFormat('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 /** The currency the journal shows amounts in (Appearance → Money), and the break-even range: set by applyAppearanceExtras. */
 const MONEY_FX = { symbol: '$', rate: 1, whole: false, breakEven: 0 };
+/** The home ruler's ticks: wins rise from a midline, losses fall, each sized by R when every trade has one (else by
+ *  net P&L), on a square-root scale so one big trade doesn't flatten the rest. half = the tallest tick, in px. */
+function rulerTicks(rows, half = 30, breakEven = 0) {
+  const useR = rows.length > 0 && rows.every((x) => Number.isFinite(x.r));
+  const val = (x) => (useR ? x.r : x.pnl);
+  const max = Math.max(1e-9, ...rows.map((x) => Math.abs(val(x)) || 0));
+  return rows.map((x) => {
+    const v = val(x) || 0;
+    const kind = Math.abs(x.pnl) <= breakEven ? 'be' : x.pnl > 0 ? 'win' : 'loss';
+    const h = kind === 'be' ? 3 : Math.max(4, Math.round(Math.sqrt(Math.abs(v) / max) * half));
+    return { kind, h, unit: useR ? 'R' : '$' };
+  });
+}
+
 /** The colour class of a result: green, red, or the break-even colour when it is zero or inside the break-even range (Style > Money). */
 const pnlClass = (n) => (n === 0 || Math.abs(n) <= MONEY_FX.breakEven ? 'tvj-even' : n < 0 ? 'tvj-neg' : 'tvj-pos');
 /** An amount in dollars, always (prop firm rules and plan prices stay in dollars). */
@@ -139,6 +153,8 @@ function tradeToMarkdown(t, folder) {
   // a P&L typed in directly (one trade, or the whole day) has no prices: its entry and exit are written as 0
   if (t.pnlOnly) front.splice(front.findIndex((l) => l.startsWith('pnlOverride:')) + 1, 0, 'pnlOnly: true');
   if (Number.isFinite(t.moveBe)) front.splice(front.findIndex((l) => l.startsWith('stop:')) + 1, 0, `moveBe: ${t.moveBe}`);
+  // the take-profit price you aimed for, when given (the share card can draw it)
+  if (Number.isFinite(t.target)) front.splice(front.findIndex((l) => l.startsWith('stop:')) + 1, 0, `target: ${t.target}`);
   if (TRADE_KINDS[t.kind]) front.splice(1, 0, `kind: ${t.kind}`);
   // the review from the form, written only when given: a grade, whether the plan was followed, how it felt
   const review = [];
@@ -436,6 +452,7 @@ function tradeFromFrontmatter(fm) {
     symbol: String(fm.symbol || ''), direction: fm.direction === 'short' ? 'short' : 'long',
     entry: num(fm.entry), exit: num(fm.exit), stop: Number.isFinite(num(fm.stop)) ? num(fm.stop) : null,
     moveBe: Number.isFinite(num(fm.moveBe)) ? num(fm.moveBe) : null, // the price you moved your stop to break-even at, if you did
+    target: Number.isFinite(num(fm.target)) ? num(fm.target) : null, // the take-profit price, if given
     qty: num(fm.qty), pointValue: num(fm.pointValue), fees: Number.isFinite(num(fm.fees)) ? num(fm.fees) : 0,
     account: String(fm.account || ''), setups: setupsOf(fm), tags: list(fm.tags), mistakes: list(fm.mistakes),
     reviewed: fm.reviewed === true, chart: typeof fm.chart === 'string' && fm.chart ? fm.chart : '', thesis: '', notes: '', review: [],

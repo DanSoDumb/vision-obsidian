@@ -206,6 +206,7 @@ class TrueVisionJournalPlugin extends Plugin {
     this.addCommand({ id: 'open-lobby', name: tx('Open lobby (profile and rank)'), checkCallback: classicOnly(() => this.openView(LOBBY_VIEW_TYPE)) });
     this.registerView(LOGIC_VIEW_TYPE, (leaf) => new LogicView(leaf, this));
     this.addCommand({ id: 'share', name: named('Share for review: export or import a package', 'Share for review'), callback: () => new PackageModal(this.app, this).open() });
+    this.addCommand({ id: 'import-true-journal', name: tx('Import from True Journal'), callback: () => new ImportTrueJournalModal(this.app, this).open() });
     this.addCommand({ id: 'import-csv', name: tx('Import trades'), callback: () => this.openOnce('import', () => new ImportCsvModal(this.app, this)) }); // id kept for hotkeys
     this.addCommand({ id: 'combine-pyramids', name: named('Combine trades (pyramid entries, partial exits)', 'Combine trades'), callback: () => new PyramidModal(this.app, this).open() });
     this.addCommand({ id: 'open-gym', name: tx('Open gym tracking'), checkCallback: classicOnly(() => this.openView(GYM_VIEW_TYPE)) });
@@ -733,7 +734,12 @@ class TrueVisionJournalPlugin extends Plugin {
     // lab: the rail shows each name itself, so Obsidian's tooltip (drawn for aria-label) is not wanted; the name stays readable as text
     if (dock.querySelectorAll) for (const b of dock.querySelectorAll('.vk-dock-item')) b.removeAttribute('aria-label');
     // a narrow window: a bottom tab bar instead (the screens, then More), with New trade as a round button above it
-    const tab = (icon, label, run, on, badge) => vkDockTab(dock, icon, tx(label), run, on, badge);
+    const tab = (icon, label, run, on, badge) => {
+      const b = vkDockTab(dock, icon, tx(label), run, on, badge);
+      // "Bảng điều khiển" is too wide for a phone tab; the tab keeps the full name as its label
+      if (LANG === 'vi' && label === 'Dashboard') b.querySelector('.vk-dock-label')?.setText('Tổng quan');
+      return b;
+    };
     if (prio) {
       tab('activity', 'Session', () => this.openDashboardTab('overview'), here === VIEW_TYPE && dashTab !== 'analytics' && dashTab !== 'calendar');
       tab('notebook-pen', 'Journal', () => this.openView(JOURNAL_VIEW_TYPE), here === JOURNAL_VIEW_TYPE);
@@ -908,7 +914,10 @@ class TrueVisionJournalPlugin extends Plugin {
     const ready = () => getComputedStyle(document.body).getPropertyValue('--tvj-sheet').trim() === '1';
     if (ready()) return;
     const hold = document.createElement('style');
-    hold.textContent = '.tvj-dashboard { visibility: hidden !important; }';
+    // the side panels and, in Vision, the rest of the window are held too: drawn before the sheet they showed as an old,
+    // unstyled list (system font, bare buttons) with Obsidian's ribbon, tabs and splits out, for a moment at launch or update
+    const edges = BUILD_LOOK === 'liquid' && !this.app.isMobile ? ', .workspace, .status-bar' : ''; // Vision: the whole window waits (the start-up film covers it)
+    hold.textContent = `.tvj-dashboard, .tvj-panel${edges} { visibility: hidden !important; }`;
     document.head.appendChild(hold);
     this.register(() => hold.remove());
     const started = Date.now();
@@ -3590,7 +3599,7 @@ lyricsFor(now) {
   periodSelect(parent, trades, value, onChange) {
     const wrap = parent.createDiv({ cls: 'tvj-range' });
     const select = wrap.createEl('select', { cls: 'dropdown' });
-    for (const [id, label] of Object.entries(PERIODS)) select.createEl('option', { text: label, value: id });
+    for (const [id, label] of Object.entries(PERIODS)) select.createEl('option', { text: tx(label), value: id });
     const picked = parseRange(value);
     select.value = picked ? 'range' : value;
     if (select.value !== (picked ? 'range' : value)) select.value = 'all';
