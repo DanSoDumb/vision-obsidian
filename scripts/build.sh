@@ -27,9 +27,9 @@ rsync -a --exclude data.json --exclude .DS_Store --exclude '* [0-9]*.*' \
   --exclude 'art/cert' --exclude 'art/card' --exclude 'art/rank' \
   --exclude 'art/firm' --exclude 'art/platform' --exclude 'art/art.json' \
   plugin/ dist/vision/
-# Backgrounds that ship: WALL_PRESETS in src/09-style.js, plus the Zagato theme's own picture. Every other picture (and its
-# -grey and thumbnail) stays in plugin/art/wall but is left out of Vision, to keep the release zip small (a test checks this list)
-WALL_SHIP=(ridge umbra summit bleach zagato)
+# Backgrounds that ship: the ten in WALL_PRESETS (src/09-style.js), plus the Zagato theme's own picture. Every other picture
+# (porsche, knight: not for publishing; and the -grey and thumbnail of each) stays in plugin/art/wall but is left out of Vision, to keep the release zip small (a test checks this list)
+WALL_SHIP=(ridge umbra ebony mound slope summit bleach pine chalk veil zagato)
 for f in dist/vision/art/wall/*.jpg(N) dist/vision/art/wall/thumb/*.jpg(N); do
   k=${${f:t:r}%-grey}
   (( ${WALL_SHIP[(Ie)$k]} )) || rm -f "$f"

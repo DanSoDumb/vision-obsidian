@@ -286,12 +286,18 @@ const MUSIC_GLYPHS = {
 /** How much of the theme's own colour is laid over the background picture, in percent. */
 /** The bundled backgrounds that ship (each also as -grey). Photos from Unsplash. scripts/build.sh (WALL_SHIP) leaves every
  *  other picture in plugin/art/wall out of Vision's build; to bring one back, add it here and to WALL_SHIP. Kept in the repo,
- *  not shipped: porsche, knight (personal pictures, not for publishing), ebony, mound, slope (dark), pine, chalk, veil (light). */
+ *  not shipped: porsche, knight (personal pictures, not for publishing). */
 const WALL_PRESETS = [
   { key: 'ridge', name: 'Ridge', tone: 'dark' },
   { key: 'umbra', name: 'Umbra', tone: 'dark' },
+  { key: 'ebony', name: 'Ebony', tone: 'dark' },
+  { key: 'mound', name: 'Mound', tone: 'dark' },
+  { key: 'slope', name: 'Slope', tone: 'dark' },
   { key: 'summit', name: 'Summit', tone: 'light' },
   { key: 'bleach', name: 'Bleach', tone: 'light' },
+  { key: 'pine', name: 'Pine', tone: 'light' },
+  { key: 'chalk', name: 'Chalk', tone: 'light' },
+  { key: 'veil', name: 'Veil', tone: 'light' },
 ];
 /** The background a saved choice stands for: '' (none, or your own picture) stays '', one that no longer ships falls back to Ridge. */
 function wallPresetKey(key) { return !key ? '' : WALL_PRESETS.some((w) => w.key === key) ? key : 'ridge'; }
