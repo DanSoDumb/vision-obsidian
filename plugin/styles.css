@@ -6696,11 +6696,6 @@ body[data-tvj-look='liquid']:not(.is-translucent):not(.tvj-light) .tvj-dashboard
    no-blur rule above so a full month remains smooth to scroll; remove the decorative gradient over the photo. */
 body.tvj-wallraw .tvj-dashboard .tvj-lq-an-section { --lq-glass: color-mix(in srgb, var(--tvj-bg) 92%, transparent); --lq-glass-strong: color-mix(in srgb, var(--tvj-bg) 96%, transparent); }
 body.tvj-wallraw .tvj-dashboard .tvj-lq-an-section :is(.tvj-lq-an-stat, .tvj-lq-home-card) { background: color-mix(in srgb, var(--tvj-bg) 42%, transparent) !important; }
-/* One fixed wallpaper filter is clipped to the moving pane, avoiding repeated backdrop sampling during scroll. */
-body.tvj-wallraw.tvj-lq-frame:not(.tvj-wallvideo) .workspace.tvj-glass-cache-active::after { content: ''; position: absolute; inset: 0; z-index: -1; pointer-events: none; background: var(--tvj-wallpaper) center / cover no-repeat; filter: blur(14px); clip-path: var(--tvj-glass-cache-clip, inset(100%)); will-change: filter, clip-path; }
-/* Keep the pane light and uniform; the cached layer provides the frost without a second, moving backdrop filter. */
-body.tvj-wallraw .tvj-dashboard.tvj-lq-home .tvj-vh-glass { background: color-mix(in srgb, var(--tvj-bg) 40%, transparent) !important; box-shadow: none !important; border: 1px solid color-mix(in srgb, var(--tvj-text) 12%, transparent); }
-body.tvj-wallraw.tvj-lq-frame:not(.tvj-wallvideo) .workspace.tvj-glass-cache-active .tvj-dashboard.tvj-lq-home .tvj-vh-glass { backdrop-filter: none !important; -webkit-backdrop-filter: none !important; }
 @keyframes lq-vision-in { from { opacity: 0; filter: blur(8px); } to { opacity: 1; filter: blur(0); } }
 @keyframes lq-vision-text { from { opacity: 0; filter: blur(6px); } to { opacity: 1; filter: blur(0); } } /* no letter-spacing or vertical travel: text that grows or slides re-wraps the page and pushes what is below it */
 @keyframes lq-vision-subtitle { from { opacity: 0; filter: blur(6px); } to { opacity: 0.7; filter: blur(0); } }
@@ -10494,7 +10489,7 @@ body[data-tvj-look='liquid'] {
 }
 body[data-tvj-look='liquid'] :is(
   .tvj-lq-journal .vk-strip, .tvj-lq-journal .tvj-lq-toolbar, .tvj-lq-journal .tvj-select-bar,
-  .tvj-lq-journal .tvj-lq-trade, .tvj-lq-journal .tvj-lq-row, .tvj-lq-an-section .tvj-lq-home-card,
+  .tvj-lq-journal .tvj-lq-trade, .tvj-lq-journal .tvj-lq-row, .tvj-lq-an-section .tvj-lq-home-card, .tvj-lq-home .tvj-vh-glass,
   .tvj-filter-sheet, .modal.tvj-modal:not(.tvj-palette)
 ):is(*, #_) {
   background: var(--vg-fill) !important;

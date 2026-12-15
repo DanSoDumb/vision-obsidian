@@ -47,62 +47,6 @@ const svgEl = (parent, tag, attrs) => {
   return el;
 };
 
-/** Keep one blurred copy of a static raw wallpaper under the active Dashboard glass. The mask follows the pane;
- *  the image filter itself stays fixed so scrolling only recomposites the clip instead of sampling the scene again. */
-function syncLqWallpaperBlurCache(plugin) {
-  const container = plugin.app.workspace.containerEl;
-  const workspace = container.matches && container.matches('.workspace') ? container : container.querySelector('.workspace') || document.querySelector('.workspace');
-  if (!workspace) return;
-  let state = plugin.lqWallpaperBlurCache;
-  if (!state || state.workspace !== workspace) {
-    if (state) state.dispose();
-    let frame = 0;
-    let observedPane = null;
-    const schedule = () => { if (!frame) frame = window.requestAnimationFrame(update); };
-    const resize = typeof ResizeObserver !== 'undefined' ? new ResizeObserver(schedule) : null;
-    const bodyWatch = typeof MutationObserver !== 'undefined' ? new MutationObserver(schedule) : null;
-    const update = () => {
-      frame = 0;
-      const pane = workspace.querySelector('.workspace-leaf.mod-active .tvj-dashboard.tvj-lq-home .tvj-vh-glass');
-      const enabled = document.body.classList.contains('tvj-wallraw') && !document.body.classList.contains('tvj-wallvideo') && pane;
-      if (observedPane !== pane) {
-        if (resize && observedPane) resize.unobserve(observedPane);
-        observedPane = pane || null;
-        if (resize && observedPane) resize.observe(observedPane);
-      }
-      if (!enabled) {
-        workspace.classList.remove('tvj-glass-cache-active');
-        workspace.style.removeProperty('--tvj-glass-cache-clip');
-        return;
-      }
-      const wr = workspace.getBoundingClientRect();
-      const r = pane.getBoundingClientRect();
-      const radius = getComputedStyle(pane).borderTopLeftRadius || '40px';
-      const clip = `inset(${(r.top - wr.top).toFixed(2)}px ${(wr.right - r.right).toFixed(2)}px ${(wr.bottom - r.bottom).toFixed(2)}px ${(r.left - wr.left).toFixed(2)}px round ${radius})`;
-      workspace.style.setProperty('--tvj-glass-cache-clip', clip);
-      workspace.classList.add('tvj-glass-cache-active');
-    };
-    const dispose = () => {
-      if (frame) window.cancelAnimationFrame(frame);
-      document.removeEventListener('scroll', schedule, true);
-      window.removeEventListener('resize', schedule);
-      if (resize) resize.disconnect();
-      if (bodyWatch) bodyWatch.disconnect();
-      workspace.classList.remove('tvj-glass-cache-active');
-      workspace.style.removeProperty('--tvj-glass-cache-clip');
-    };
-    document.addEventListener('scroll', schedule, { capture: true, passive: true });
-    window.addEventListener('resize', schedule, { passive: true });
-    if (resize) resize.observe(workspace);
-    if (bodyWatch) bodyWatch.observe(document.body, { attributes: true, attributeFilter: ['class', 'style'] });
-    plugin.registerEvent(plugin.app.workspace.on('active-leaf-change', schedule));
-    plugin.registerEvent(plugin.app.workspace.on('layout-change', schedule));
-    state = plugin.lqWallpaperBlurCache = { workspace, schedule, dispose };
-    plugin.register(() => { if (plugin.lqWallpaperBlurCache === state) { dispose(); plugin.lqWallpaperBlurCache = null; } });
-  }
-  state.schedule();
-}
-
 /** Priority's Dashboard: the session itself (phase and countdown, ritual, mistakes, Trade Gate, timeline) and nothing
  *  from past weeks. It keeps time by itself, but never redraws under a hand that is typing in it. */
 function prioritySession(view, root) {
@@ -123,7 +67,6 @@ function prioritySession(view, root) {
 
 DashboardView.prototype.renderLiquidHome = function (root, allItems, groups) {
   root.addClass('tvj-lq-home');
-  syncLqWallpaperBlurCache(this.plugin);
   root.toggleClass('tvj-lq-hide-pnl', false); // one switch only, on <body>: a class left on the page kept other tabs blurred
   const allTrades = allItems.map((x) => x.trade);
   const picked = new Set(filterScope(filterPeriod(allTrades, this.period), this.accountScope, groups));
