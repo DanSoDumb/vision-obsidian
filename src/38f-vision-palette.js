@@ -18,6 +18,10 @@ function paletteActions(plugin) {
   if (win.phase !== 'ended') out.push({ id: 'session-end', label: tx('End session'), hint: tx('Session'), run: async () => { s.sessionEnded = today; await note('Session ended'); } });
   else if (s.sessionEnded === today) out.push({ id: 'session-reopen', label: tx('Reopen'), hint: tx('Session'), run: async () => { s.sessionEnded = ''; await note('Session reopened'); } });
   if (win.phase === 'live') out.push({ id: 'gate', label: tx('Trade Gate'), hint: tx('Session'), run: async () => { s.glanceTab = 'session'; await plugin.saveData(s); await plugin.openTodayPanel(); plugin.refreshViews(); } });
+  // the music: the keys work on whatever plays; Play / Pause also when the last song waits to be resumed
+  if (plugin.nowPlaying || s.musicLast) out.push({ id: 'music-toggle', label: tx('Play or pause the music'), hint: tx('Music'), run: () => plugin.toggleMusic() });
+  out.push({ id: 'music-next', label: tx('Next song'), hint: tx('Music'), run: () => plugin.stepMusic(1) });
+  out.push({ id: 'music-previous', label: tx('Previous song'), hint: tx('Music'), run: () => plugin.stepMusic(-1) });
   out.push({ id: 'hide-money', label: tx(s.hideMoney ? 'Show P&L' : 'Hide P&L'), hint: tx('Do'), run: () => plugin.toggleHideMoney() });
   if (sampleActive(s) || !plugin.getTrades(null, true).length) out.push(sampleActive(s) ? { id: 'sample-exit', label: tx('Exit the sample journal'), hint: tx('Do'), run: () => exitSample(plugin) } : { id: 'sample-start', label: tx('Explore a sample journal'), hint: tx('Do'), run: () => startSample(plugin) });
   out.push({ id: 'setup', label: tx('Set up Vision'), hint: tx('Do'), run: () => new VisionSetup(plugin).open() });

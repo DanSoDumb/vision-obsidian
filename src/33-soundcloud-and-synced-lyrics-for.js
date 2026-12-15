@@ -34,6 +34,8 @@ function soundCloudWidget(frame, win = window) {
   return {
     bind(name, run) { if (!events.has(name)) events.set(name, []); events.get(name).push(run); },
     toggle: () => send('toggle'),
+    pause: () => send('pause'),
+    play: () => send('play'),
     prev: () => send('prev'),
     next: () => send('next'),
     seekTo: (ms) => send('seekTo', ms),
@@ -99,6 +101,35 @@ function lyricIndex(lines, time) {
   while (lo <= hi) { const mid = (lo + hi) >> 1; if (lines[mid].t <= time + 0.15) { at = mid; lo = mid + 1; } else hi = mid - 1; }
   return at;
 }
+
+/** How a lyric line looks next to the one being sung: 'now' (the line itself), 'near' (up to 3 lines away) or 'far'.
+ *  `at` is the index lyricIndex gives; before the first line (-1) the first lines count as near. */
+function lyricLook(index, at) {
+  const d = Math.abs(index - at);
+  return d === 0 ? 'now' : d <= 3 ? 'near' : 'far';
+}
+
+/** Which panel the Music screen shows on its right: the chosen one ('lyrics' or 'library'), except that lyrics give way
+ *  to the library when this song has none (`state` 'none' or 'idle') and the person has not asked for them by name. */
+function musicPanelMode(chosen, state, asked = false) {
+  if (chosen !== 'lyrics') return 'library';
+  return (state === 'none' || state === 'idle') && !asked ? 'library' : 'lyrics';
+}
+
+/** Plain lyrics text -> lines without timings ({ t: null, text }), blank runs collapsed to one pause. */
+function plainLyricLines(text) {
+  const out = [];
+  for (const raw of String(text || '').split(/\r?\n/)) {
+    const words = raw.trim();
+    if (!words && (!out.length || !out[out.length - 1].text)) continue;
+    out.push({ t: null, text: words });
+  }
+  while (out.length && !out[out.length - 1].text) out.pop();
+  return out;
+}
+
+/** Whether lyric lines have no timings (plain text only). */
+const lyricsArePlain = (lines) => Array.isArray(lines) && lines.length > 0 && lines.every((l) => l.t == null);
 
 
 const MUSIC_SOURCES = [

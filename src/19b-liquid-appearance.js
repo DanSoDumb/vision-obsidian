@@ -284,6 +284,7 @@ class LiquidMoreModal extends ThemedModal {
     row('git-fork', 'Strategy', '', () => plugin.openView(LOGIC_VIEW_TYPE));
     row('book-open', 'Study', '', () => plugin.openView(LESSONS_VIEW_TYPE));
     row('download', 'Import', '', () => new ImportCsvModal(this.app, plugin).open());
+    row('music', 'Music', plugin.nowPlaying ? plugin.nowPlaying.title || '' : '', () => plugin.openView(MUSIC_VIEW_TYPE));
     row('palette', 'Appearance', '', () => plugin.openStyle());
     row('settings', 'Settings', '', () => plugin.openSettings());
     // the phone toolbar is hidden on Vision's screens: this is the way back to your notes

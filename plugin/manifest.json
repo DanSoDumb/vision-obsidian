@@ -1,9 +1,9 @@
 {
-  "id": "vision-journal",
-  "name": "Vision",
-  "version": "1.0.2",
+  "id": "truevision-journal",
+  "name": "True Journal",
+  "version": "1.0.3",
   "minAppVersion": "1.4.0",
-  "description": "A quiet trade journal in glass. Log every trade as a Markdown note, review it with guided questions, and read your edge at a glance: P&L, win rate and the habits behind them.",
-  "author": "daniel",
+  "description": "Local-first trade journal: log trades as Markdown notes, review them with branching questions, and see your stats — all inside your vault.",
+  "author": "True Journal",
   "isDesktopOnly": false
 }

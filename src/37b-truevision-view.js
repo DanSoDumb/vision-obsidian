@@ -10,6 +10,9 @@ class TrueVisionView extends ItemView {
     this.books = {}; // ticker -> the book last loaded
     this.errors = {}; // ticker -> why it did not load
     this.loading = '';
+    this.section = 'brief'; // Option API books: which part of the book is shown
+    this.expScope = 'all'; this.expMetric = 'gex';
+    this.replay = { date: '', step: 15, data: null, i: 0, days: null, err: '' };
   }
   getViewType() { return TV_VIEW_TYPE; }
   getDisplayText() { return 'TrueVision'; }
@@ -85,6 +88,7 @@ class TrueVisionView extends ItemView {
     const b = this.books[this.ticker], err = this.errors[this.ticker];
     if (err) root.createEl('p', { cls: 'tvj-muted', text: err });
     if (!b) return;
+    if (isLiquid() && b.opt) return this.renderOpt(root, b);
     const fut = b.future || '';
     const onFut = (x) => (b.ratio && x != null ? futTick(fut, x * b.ratio) : null);
 
@@ -104,7 +108,7 @@ class TrueVisionView extends ItemView {
       if (sub) el.createDiv({ cls: 'tvj-muted', text: sub });
     };
     tile('Spot', b.ratio ? onFut(b.spot).toFixed(2) : String(b.spot), b.ratio ? `${b.ticker} ${b.spot}` : '');
-    if (b.net != null) tile('Net GEX 0DTE', `${b.net >= 0 ? '+' : ''}${b.net}`, b.net >= 0 ? 'dealers long: dampen' : 'dealers short: amplify', b.net >= 0 ? 'tvj-pos' : 'tvj-neg');
+    if (b.net != null) tile(b.book === 'ALL' ? 'Net GEX' : 'Net GEX 0DTE', `${b.net >= 0 ? '+' : ''}${b.net}`, b.net >= 0 ? 'dealers long: dampen' : 'dealers short: amplify', b.net >= 0 ? 'tvj-pos' : 'tvj-neg');
     if (b.em) tile('Expected move', `±${b.ratio ? (b.em * b.ratio).toFixed(0) : b.em}`, b.ratio ? `${onFut(b.spot - b.em).toFixed(0)} – ${onFut(b.spot + b.em).toFixed(0)}` : `${(b.spot - b.em).toFixed(2)} – ${(b.spot + b.em).toFixed(2)}`);
     if (b.iv) tile('IV', `${b.iv}%`);
 
@@ -121,7 +125,12 @@ class TrueVisionView extends ItemView {
     }
     this.levelTable(levels, b, b.levels);
 
-    // the plan TrueVision sent that morning, when it was loaded into the day note
+    this.planCard(root, b);
+  }
+
+  /** The plan TrueVision sent that morning, when it was loaded into the day note. */
+  planCard(root, b) {
+    const liquid = isLiquid();
     const plan = this.plugin.dayTvPlan(b.date, 'all');
     if (plan && plan.ticker === b.ticker) {
       const sent = plan.sent ? `${tx('sent')} ${String(plan.sent).slice(11, 16)} ET` : '';
@@ -137,6 +146,402 @@ class TrueVisionView extends ItemView {
       this.levelTable(box, { ...plan, spot: b.spot }, plan.levels);
     }
   }
+
+  // ---------- Option API books (keys that start with tvopt_): the brief first, then the whole book one part at a time ----------
+
+  /** The section tabs, then the part of the book chosen: Brief, Levels, Exposure, Dealer hedging, Volatility, Replay. */
+  renderOpt(root, b) {
+    const parts = [['brief', tx('Brief')], ['levels', tx('Levels')], ['exposure', tx('Exposure')], ['hedging', tx('Dealer hedging')], ['volatility', tx('Volatility')], ['replay', tx('Replay')]];
+    if (!parts.some(([k]) => k === this.section)) this.section = 'brief';
+    vkTabs(root.createDiv({ cls: 'vk-tvo-parts' }), parts, this.section, (k) => { this.section = k; this.stopReplay(); softRender(this, () => this.renderBody()); }, { cls: 'vk-tvo-tabs' });
+    const r = b.ratio, fut = b.future || '';
+    const ctx = {
+      r, fut, onF: (x) => (r && x !== null && x !== undefined ? futTick(fut, x * r) : x),
+      price: (x) => (x === null || x === undefined ? '—' : r ? futTick(fut, x * r).toFixed(2) : String(x)),
+      pts: (x) => (x === null || x === undefined ? '—' : r ? (x * r).toFixed(0) : String(Math.round(x * 100) / 100)),
+    };
+    const stamp = `${b.ticker} · ${b.date} ${b.time} ET${r ? ` · ${fut} = ${b.ticker} × ${r}` : ` · ${tx(`No ${fut} price for that minute: levels on ${b.ticker} only.`)}`}`;
+    const body = root.createDiv({ cls: `vk-tvo vk-tvo--${this.section}` });
+    ({ brief: () => this.optBrief(body, b, ctx), levels: () => this.optLevels(body, b, stamp), exposure: () => this.optExposure(body, b, ctx),
+      hedging: () => this.optHedging(body, b, ctx), volatility: () => this.optVolatility(body, b, ctx), replay: () => this.optReplay(body, b) })[this.section]();
+    if (this.section !== 'replay' && this.section !== 'levels') body.createDiv({ cls: 'vk-note vk-tvo-stamp', text: stamp });
+  }
+
+  /** A closed "Numbers" disclosure holding a part's raw tables; returns the box to fill. */
+  numbers(parent) {
+    const det = parent.createEl('details', { cls: 'vk-tvb-numbers' });
+    det.createEl('summary', { text: tx('Numbers') });
+    return det.createDiv({ cls: 'vk-tvo-sheet' });
+  }
+
+  /** Dealer-force rows: a label, a diverging dot gauge and the figure, for GEX, DEX, Vanna and Charm (totals in $M). */
+  forceGauges(parent, t, neg) {
+    const box = parent.createDiv({ cls: 'vk-tvb-force' });
+    for (const [label, sub, v] of [['Net GEX', neg ? 'dealers short: amplify' : 'dealers long: dampen', t.gex], ['DEX', 'dealer delta, all expiries', t.dex], ['Vanna', 'delta change per IV point', t.vex], ['Charm', 'delta change per day', t.cex]]) {
+      const row = box.createDiv({ cls: 'vk-tvb-frow' });
+      const name = row.createDiv({ cls: 'vk-tvb-fname' });
+      vkLabel(name, tx(label));
+      name.createSpan({ cls: 'vk-tvb-fsub', text: tx(sub) });
+      tvGauge(row, tvGaugeFrac(v), 5, `${tx(label)} ${tvMoney(v)}`);
+      row.createSpan({ cls: `vk-tvb-fval ${v > 0 ? 'is-up' : v < 0 ? 'is-down' : ''}`, text: tvMoney(v) });
+    }
+  }
+
+  /** The brief: what kind of day the book describes, the price map, the plans, the dealers' force, volatility, combos and a checklist. */
+  optBrief(root, b, c) {
+    const br = tvBrief(b), d = b.opt;
+    if (!br) { root.createEl('p', { cls: 'tvj-muted', text: tx('TrueVision has nothing for this yet.') }); return; }
+    const hero = vkCard(root, { label: tx('Brief'), cls: 'vk-tvb-hero' });
+    hero.createEl('h2', { cls: 'vk-tvb-headline', text: br.headline });
+    const chips = hero.createDiv({ cls: 'vk-tvb-chips' });
+    vkChip(chips, tx(br.regime.kind === 'short' ? 'Short gamma' : br.regime.kind === 'long' ? 'Long gamma' : 'Zero gamma'), br.regime.kind === 'short' ? 'lose' : br.regime.kind === 'long' ? 'gain' : '');
+    vkChip(chips, tx(br.narrative.kind === 'wide' ? 'Wide session' : br.narrative.kind === 'narrow' ? 'Narrow session' : 'Mixed session'));
+    vkChip(chips, `${tx('Model')} ${br.model}`);
+    const bias = hero.createDiv({ cls: 'vk-tvb-bias' });
+    bias.createSpan({ cls: 'vk-tvb-biasword', text: `${tx(br.bias.side === 'follow' ? 'Follow' : br.bias.side === 'fade' ? 'Fade' : 'Wait')}${br.bias.lean === 'down' ? ' ↓' : ''}` });
+    const pips = bias.createSpan({ cls: 'vk-tv-strength', attr: { role: 'img', 'aria-label': `${tx('strength')} ${br.bias.strength}/3` } });
+    for (let k = 1; k <= 3; k++) pips.createSpan({ cls: k <= br.bias.strength ? 'is-on' : '' });
+    bias.createSpan({ cls: 'vk-tvb-biassub', text: `${tx('strength')} ${br.bias.strength}/3` });
+    const why = [...br.regime.why, ...br.narrative.why, ...br.bias.why];
+    if (why.length) {
+      const det = hero.createEl('details', { cls: 'vk-tvb-why' });
+      det.createEl('summary', { text: tx('Why this reading') });
+      const ul = det.createEl('ul');
+      for (const w of why) ul.createEl('li', { text: w });
+    }
+
+    const map = vkCard(root, { label: tx('Price map'), chip: { text: br.unit }, cls: 'vk-tvb-mapcard' });
+    tvPriceMap(map, br);
+    if (br.em && br.em.low != null) map.createDiv({ cls: 'vk-note', text: bt('Shaded: the expected move, ±{a} points (about 1σ).', { a: br.emPts }) });
+
+    if (br.plans.length) {
+      vkListHead(root, tx('Plans'));
+      const grid = root.createDiv({ cls: 'vk-tvb-plans' });
+      for (const p of br.plans) {
+        const card = vkCard(grid, { label: p.title, chip: { text: tx(p.dir > 0 ? 'buy' : 'sell'), tone: p.dir > 0 ? 'gain' : 'lose' }, cls: 'vk-tvb-plan' });
+        card.createDiv({ cls: 'vk-tvb-when', text: p.when });
+        const prices = card.createDiv({ cls: 'vk-tvb-prices' });
+        for (const [label, v] of [['Entry', p.entry], ['Target', p.target], ['Stop', p.stop]]) {
+          const cell = prices.createDiv({ cls: 'vk-tvb-price' });
+          vkLabel(cell, tx(label));
+          cell.createSpan({ cls: 'vk-tvb-pnum', text: tvPx(v) });
+        }
+        if (p.rr) card.createDiv({ cls: 'vk-tvb-rr', text: `R:R ${p.rr}` });
+        card.createDiv({ cls: 'vk-note', text: `${tx('Wrong if')}: ${p.wrong}` });
+      }
+    }
+
+    const force = vkCard(root, { label: tx('Dealer force'), cls: 'vk-tvb-forcecard' });
+    this.forceGauges(force, d.totals, d.regime.sign === 'negative');
+
+    const vol = vkCard(root, { label: tx('Volatility'), cls: 'vk-tvb-volcard' });
+    this.volStrip(vol, d);
+
+    if (br.combos.length) {
+      vkListHead(root, tx('Combos'));
+      const box = root.createDiv({ cls: 'vk-tvb-combos' });
+      for (const k of br.combos) {
+        const row = vkCard(box, { cls: 'vk-tvb-combo' });
+        row.createDiv({ cls: 'vk-tvb-cwhen', text: k.when });
+        row.createDiv({ cls: 'vk-note', text: k.then });
+      }
+    }
+    if (br.checklist.length) {
+      const det = root.createEl('details', { cls: 'vk-tvb-check' });
+      det.createEl('summary', { text: tx('Check on the chart') });
+      const ul = det.createEl('ul');
+      for (const it of br.checklist) ul.createEl('li', { text: it });
+    }
+  }
+
+  /** IV rank on a track (with the percentile as a tick), the term's shape and skew, and constant-maturity IV as five dots. */
+  volStrip(parent, d) {
+    if (d.ivRank) {
+      const row = parent.createDiv({ cls: 'vk-tvb-vrow' });
+      const name = row.createDiv({ cls: 'vk-tvb-fname' });
+      vkLabel(name, tx('IV rank'));
+      name.createSpan({ cls: 'vk-tvb-fsub', text: `${tx('percentile')} ${d.ivRank.pct} · IV30 ${d.ivRank.iv30}%` });
+      tvTrack(row, d.ivRank.rank, d.ivRank.pct, `${tx('IV rank')} ${d.ivRank.rank}, ${tx('percentile')} ${d.ivRank.pct}`);
+      row.createSpan({ cls: 'vk-tvb-fval', text: String(d.ivRank.rank) });
+    }
+    const chips = parent.createDiv({ cls: 'vk-tvb-chips' });
+    if (d.shape) vkChip(chips, `${tx('Term structure')}: ${tx(d.shape)}`, d.shape === 'inverted' ? 'lose' : '');
+    if (d.skew30 !== null && d.skew30 !== undefined) vkChip(chips, `25Δ skew ${d.skew30}`);
+    if (d.cm.length > 1) this.cmChart(parent, d.cm);
+  }
+
+  /** Constant-maturity IV: one dot per horizon (7d, 14d, …), joined by a line, the figure above and the horizon below. */
+  cmChart(parent, cm) {
+    const ivs = cm.map((p) => p[1]), lo = Math.min(...ivs), hi = Math.max(...ivs);
+    tvChart(parent, 92, `IV: ${cm.map(([days, iv]) => `${days}${tx('d')} ${iv}%`).join(', ')}`, (svg, W) => {
+      const X = (i) => 28 + (i / (cm.length - 1)) * (W - 56), Y = (v) => 34 + (1 - (v - lo) / (hi - lo || 1)) * 22;
+      svgEl(svg, 'path', { d: cm.map((p, i) => `${i ? 'L' : 'M'}${X(i).toFixed(1)},${Y(p[1]).toFixed(1)}`).join(''), class: 'vk-tvb-cmline' });
+      cm.forEach(([days, iv], i) => {
+        svgEl(svg, 'circle', { cx: X(i), cy: Y(iv), r: 4, class: 'vk-tvb-cmdot' });
+        tvText(svg, X(i), Y(iv) - 11, `${iv}%`, 'vk-tvb-cmval', 'middle');
+        tvText(svg, X(i), 84, `${days}${tx('d')}`, 'vk-tvb-axis', 'middle');
+      });
+    }, 'vk-tvb-cm');
+  }
+
+  /** The ladder of every level (TrueVision's and the Hau gamma levels), then the morning plan's. */
+  optLevels(root, b, stamp) {
+    const box = vkCard(root, { label: tx('Levels'), cls: 'vk-levels' });
+    box.createDiv({ cls: 'vk-note', text: stamp });
+    this.levelTable(box, b, b.levels);
+    this.planCard(root, b);
+  }
+
+  /** Exposure by strike: puts to the left, calls to the right (or the net on its side), price on the future. */
+  optExposure(root, b, c) {
+    const d = b.opt;
+    const scopes = [['all', tx('All expiries')], ['0dte', '0DTE']].filter(([k]) => d.exposure[k]);
+    if (!scopes.length) { root.createEl('p', { cls: 'tvj-muted', text: tx('TrueVision has nothing for this yet.') }); return; }
+    if (!d.exposure[this.expScope]) this.expScope = scopes[0][0];
+    const exp = d.exposure[this.expScope];
+    const metrics = [['gex', 'GEX'], ['dex', 'DEX'], ['vex', tx('Vanna')], ['cex', tx('Charm')]].filter(([k]) => Array.isArray(exp[k]));
+    if (!metrics.some(([k]) => k === this.expMetric)) this.expMetric = metrics[0][0];
+    const bar = root.createDiv({ cls: 'vk-tvo-controls' });
+    const again = () => softRender(this, () => this.renderBody());
+    vkTabs(bar, scopes, this.expScope, (k) => { this.expScope = k; again(); });
+    vkTabs(bar, metrics, this.expMetric, (k) => { this.expMetric = k; again(); });
+    const marks = new Map();
+    for (const l of b.levels) { const k = Math.round(l.etf * 100) / 100; if (!marks.has(k)) marks.set(k, []); marks.get(k).push(l); }
+    const card = vkCard(root, { label: `${this.expScope === 'all' ? tx('All expiries') : '0DTE'} · ${metrics.find(([k]) => k === this.expMetric)[1]} ${tx('by strike')} · $M`, cls: 'vk-tvo-chart' });
+    this.exposureChart(card, exp, this.expMetric, b.spot, c, marks);
+  }
+
+  /** The strike profile and, under it, one line that reads it. */
+  exposureChart(parent, exp, metric, spot, c, marks) {
+    if (!tvProfile(parent, exp, metric, spot, c, marks)) return;
+    const line = tvProfileReading(exp, metric, spot, c);
+    if (line) parent.createDiv({ cls: 'vk-note', text: line });
+  }
+
+  /** What dealers must trade if price moves (a diverging dot chart), charm into the close, the front expiry; the raw tables sit under Numbers. */
+  optHedging(root, b, c) {
+    const d = b.opt, mult = TV_MULT[c.fut];
+    const tone = (x) => (x > 0 ? 'gain' : x < 0 ? 'lose' : '');
+    const near = (t) => d.hedge.reduce((a, h) => (Math.abs(h.move - t) < Math.abs(a.move - t) ? h : a), d.hedge[0]);
+    const abs = (m) => tvMoney(m).replace(/^[+−]/, '');
+    if (d.hedge.length) {
+      const dn = near(-1), up = near(1), most = Math.max(...d.hedge.map((h) => Math.abs(h.usd))) || 1;
+      const card = vkCard(root, { label: tx('If price moves'), cls: 'vk-tvb-hedgecard' });
+      card.createDiv({ cls: 'vk-note', text: bt('If price drops {a}%, dealers {b} about {c}. If it rises {d}%, they {e} about {f}.', { a: Math.abs(dn.move), b: tx(dn.usd > 0 ? 'buy' : 'sell'), c: abs(dn.usd), d: up.move, e: tx(up.usd > 0 ? 'buy' : 'sell'), f: abs(up.usd) }) });
+      const key = card.createDiv({ cls: 'vk-tvb-hkey' });
+      key.createSpan({ cls: 'is-down', text: tx('sell') });
+      key.createSpan({ cls: 'is-up', text: tx('buy') });
+      const box = card.createDiv({ cls: 'vk-tvb-hedge' });
+      for (const h of d.hedge) {
+        const row = box.createDiv({ cls: 'vk-tvb-hrow' });
+        row.createSpan({ cls: `vk-tvb-hmove ${h.move > 0 ? 'is-up' : h.move < 0 ? 'is-down' : ''}`, text: `${h.move > 0 ? '+' : h.move < 0 ? '−' : ''}${Math.abs(h.move)}%` });
+        row.createSpan({ cls: 'vk-tvb-hpx', text: c.price(h.spot) });
+        tvGauge(row, h.usd / most, 6, `${h.move}%: ${tx(h.usd > 0 ? 'buy' : 'sell')} ${tvMoney(h.usd)}`);
+        row.createSpan({ cls: `vk-tvb-fval ${h.usd > 0 ? 'is-up' : h.usd < 0 ? 'is-down' : ''}`, text: tvMoney(h.usd) });
+      }
+    }
+    const f = d.front, chips = root.createDiv({ cls: 'vk-tvb-chips' });
+    if (f.magnet) vkChip(chips, `${tx('Magnet')} ${c.price(f.magnet)}`);
+    if (f.pin !== null && f.pin !== undefined) vkChip(chips, `${tx('Pin score')} ${f.pin}`);
+    if (f.settle !== null && f.settle !== undefined) vkChip(chips, `${tx('Minutes to settle')} ${f.settle}`);
+    if (d.charm) {
+      const card = vkCard(root, { label: tx('Charm to the close'), cls: 'vk-tvb-forcecard' });
+      const row = card.createDiv({ cls: 'vk-tvb-frow' });
+      const name = row.createDiv({ cls: 'vk-tvb-fname' });
+      vkLabel(name, tx('Hedge from time decay'));
+      name.createSpan({ cls: 'vk-tvb-fsub', text: `${tx('Minutes left')} ${d.charm.minutes ?? '—'}` });
+      tvGauge(row, tvGaugeFrac(d.charm.usd), 5, `${tx('Charm')} ${tvMoney(d.charm.usd)}`);
+      row.createSpan({ cls: `vk-tvb-fval ${d.charm.usd > 0 ? 'is-up' : d.charm.usd < 0 ? 'is-down' : ''}`, text: tvMoney(d.charm.usd) });
+    }
+    const nums = this.numbers(root);
+    if (d.hedge.length) {
+      const cols = [tx('Move'), `>${c.r ? c.fut : b.ticker}`, tx('Dealers'), `>${tx('Shares')}`, '>$', ...(mult && c.r ? [`>${c.fut} ${tx('contracts')}`] : [])];
+      vkTable(nums.createDiv({ cls: 'vk-tvo-scroll' }), cols, d.hedge.map((h) => [
+        { text: `${h.move > 0 ? '+' : ''}${h.move}%`, tone: tone(h.move) }, c.price(h.spot), tx(h.usd > 0 ? 'buy' : 'sell'),
+        `${h.shares > 0 ? '+' : ''}${(h.shares / 1e6).toFixed(1)}M`, { text: tvMoney(h.usd), tone: tone(h.usd) },
+        ...(mult && c.r ? [{ text: Math.round((h.usd * 1e6) / (h.spot * c.r * mult)).toLocaleString('en-US'), tone: tone(h.usd) }] : [])]));
+    }
+    const sheet = (label, rows) => { vkListHead(nums, tx(label)); vkRows(nums.createDiv({ cls: 'vk-tvo-sheet' }), rows); };
+    if (d.charm) sheet('Charm to the close', [[tx('Minutes left'), String(d.charm.minutes ?? '—')], [tx('Hedge from time decay'), tvMoney(d.charm.usd), '', tone(d.charm.usd)]]);
+    sheet('Front expiry', [[tx('Expiry'), `${f.expiry}${f.dte !== null ? ` · ${f.dte} DTE` : ''}`], [tx('Magnet'), `${c.price(f.magnet)} · ${tvMoney(f.magnetGex)}`],
+      [tx('Max pain'), c.price(f.maxPain)], [tx('Pin score'), String(f.pin ?? '—')], [tx('Net GEX at the pin'), tvMoney(f.pinGex), '', tone(f.pinGex)],
+      [tx('Gross GEX'), tvMoney(f.gross).replace('+', '')], [tx('Share of all GEX'), f.share === null ? '—' : `${(f.share * 100).toFixed(1)}%`],
+      [tx('ATM IV'), f.iv === null ? '—' : `${f.iv}%`], [tx('Minutes to settle'), String(f.settle ?? '—')]]);
+    if (d.hau) sheet('Hau gamma levels', [[tx('Flip'), c.price(d.hau.flip)], [tx('Short gamma'), c.price(d.hau.short)], [tx('Long gamma'), c.price(d.hau.long)],
+      [tx('Net'), tvMoney(d.hau.net), '', tone(d.hau.net)], [tx('Standard'), tvMoney(d.hau.std), '', tone(d.hau.std)]]);
+    sheet('Open interest', [[tx('Most call OI'), c.price(d.oi.call)], [tx('Most put OI'), c.price(d.oi.put)], [tx('Most OI'), c.price(d.oi.total)]]);
+  }
+
+  /** IV by horizon, IV rank, the term structure (ATM bold, 25Δ thin, a dot per expiry) and the smile; the term table sits under Numbers. */
+  optVolatility(root, b, c) {
+    const d = b.opt;
+    if (d.ivRank || d.cm.length > 1) this.volStrip(vkCard(root, { label: tx('IV by horizon'), cls: 'vk-tvb-volcard' }), d);
+    if (d.term.length) {
+      const card = vkCard(root, { label: tx('Term structure'), chip: d.shape ? { text: tx(d.shape), tone: d.shape === 'inverted' ? 'lose' : '' } : undefined, cls: 'vk-tvo-chart' });
+      this.lineChart(card, [
+        { name: tx('25Δ put'), cls: 'is-put is-thin', pts: d.term.filter((t) => t.p25 !== null).map((t) => [t.dte, t.p25]) },
+        { name: 'ATM', cls: 'is-atm', dots: true, pts: d.term.map((t) => [t.dte, t.iv]) },
+        { name: tx('25Δ call'), cls: 'is-call is-thin', pts: d.term.filter((t) => t.c25 !== null).map((t) => [t.dte, t.c25]) },
+      ], { x: (v) => `${Math.round(v)}${tx('d')}`, y: (v) => `${v}%` });
+    }
+    if (d.smile.length) {
+      const card = vkCard(root, { label: tx('Smile'), cls: 'vk-tvo-chart' });
+      const near = (rows) => rows.filter(([k]) => !b.spot || Math.abs(k / b.spot - 1) <= 0.06);
+      this.lineChart(card, d.smile.map((e, i) => ({ name: `${e.expiry.slice(5)} · ${e.dte}${tx('d')}`, cls: `is-s${i}`, dots: i === 0, pts: near(e.rows) })),
+        { x: (v) => c.price(v), y: (v) => `${v}%`, vline: b.spot, vlabel: tx('Spot') });
+    }
+    if (!d.term.length && !d.smile.length && !d.cm.length) { root.createEl('p', { cls: 'tvj-muted', text: tx('TrueVision has nothing for this yet.') }); return; }
+    if (d.term.length) {
+      vkTable(this.numbers(root).createDiv({ cls: 'vk-tvo-scroll' }), [tx('Expiry'), '>DTE', '>ATM', `>${tx('25Δ put')}`, `>${tx('25Δ call')}`, `>${tx('Expected move')}`, `>${tx('Range')}`, '>RR', '>BF'],
+        d.term.map((t) => [t.expiry, String(t.dte), `${t.iv}%`, t.p25 === null ? '—' : `${t.p25}%`, t.c25 === null ? '—' : `${t.c25}%`, t.em === null ? '—' : `±${c.pts(t.em)}`,
+          t.low === null ? '—' : `${c.price(t.low)} – ${c.price(t.high)}`, t.rr === null ? '—' : String(t.rr), t.bf === null ? '—' : String(t.bf)]));
+    }
+  }
+
+  /** A line chart in SVG, drawn at the box's real width: series [{ name, cls, dots, pts: [[x, y]] }], fmt { x, y } for the axis labels,
+   *  an optional vertical line at fmt.vline. A series with `dots` gets a dot per point. A legend names the series. */
+  lineChart(parent, series, fmt) {
+    const all = series.flatMap((s) => s.pts);
+    if (all.length < 2) return;
+    const H = 220, L = 44, R = 12, T = 10, B = 26;
+    const xs = all.map((p) => p[0]), ys = all.map((p) => p[1]);
+    const x0 = Math.min(...xs), x1 = Math.max(...xs), yPad = (Math.max(...ys) - Math.min(...ys)) * 0.08 || 1;
+    const y0 = Math.min(...ys) - yPad, y1 = Math.max(...ys) + yPad;
+    tvChart(parent, H, series.map((s) => s.name).join(', '), (svg, W) => {
+      const X = (v) => L + ((v - x0) / (x1 - x0 || 1)) * (W - L - R), Y = (v) => T + (1 - (v - y0) / (y1 - y0 || 1)) * (H - T - B);
+      for (let i = 0; i <= 3; i++) {
+        const v = y0 + ((y1 - y0) * i) / 3, y = Y(v);
+        svgEl(svg, 'line', { x1: L, x2: W - R, y1: y, y2: y, class: 'vk-tvo-grid' });
+        svgEl(svg, 'text', { x: L - 6, y: y + 3.5, class: 'vk-tvo-axis', 'text-anchor': 'end' }).textContent = fmt.y(Math.round(v * 10) / 10);
+      }
+      const ticks = W < 440 ? 2 : 4;
+      for (let i = 0; i <= ticks; i++) {
+        const v = x0 + ((x1 - x0) * i) / ticks;
+        svgEl(svg, 'text', { x: X(v), y: H - 8, class: 'vk-tvo-axis', 'text-anchor': i === 0 ? 'start' : i === ticks ? 'end' : 'middle' }).textContent = fmt.x(Math.round(v * 100) / 100);
+      }
+      if (fmt.vline && fmt.vline >= x0 && fmt.vline <= x1) {
+        svgEl(svg, 'line', { x1: X(fmt.vline), x2: X(fmt.vline), y1: T, y2: H - B, class: 'vk-tvo-vline' });
+        svgEl(svg, 'text', { x: X(fmt.vline) + 4, y: T + 10, class: 'vk-tvo-axis vk-tvo-vlabel' }).textContent = fmt.vlabel || '';
+      }
+      for (const s of series) {
+        if (s.pts.length < 2) continue;
+        const pts = [...s.pts].sort((a, b) => a[0] - b[0]);
+        svgEl(svg, 'path', { d: pts.map((p, i) => `${i ? 'L' : 'M'}${X(p[0]).toFixed(1)},${Y(p[1]).toFixed(1)}`).join(''), class: `vk-tvo-path ${s.cls}` });
+        if (s.dots) for (const p of pts) svgEl(svg, 'circle', { cx: X(p[0]), cy: Y(p[1]), r: 3.5, class: `vk-tvo-pt ${s.cls}` });
+      }
+    }, 'vk-tvo-line');
+    const legend = parent.createDiv({ cls: 'vk-tvo-line vk-tvo-legend' });
+    for (const s of series) legend.createSpan({ cls: s.cls, text: s.name });
+  }
+
+  /** A past session, frame by frame: pick a day and a step, then slide (or play) through it. */
+  optReplay(root, b) {
+    const rp = this.replay;
+    if (rp.ticker !== b.ticker) Object.assign(rp, { ticker: b.ticker, date: '', data: null, i: 0, days: null, err: '' });
+    const bar = root.createDiv({ cls: 'vk-tvo-controls' });
+    if (!rp.days) {
+      bar.createSpan({ cls: 'tvj-muted', text: tx('Loading…') });
+      this.plugin.loadTvHistory(b.ticker).then((days) => { rp.days = days; }, (e) => { rp.days = []; rp.err = e.message; })
+        .then(() => { if (this.section === 'replay' && this.contentEl.isConnected) softRender(this, () => this.renderBody()); });
+      return;
+    }
+    if (!rp.days.length) { root.createEl('p', { cls: 'tvj-muted', text: rp.err || tx('TrueVision has nothing for this yet.') }); return; }
+    if (!rp.date) rp.date = rp.days[0].date;
+    const pick = bar.createEl('select', { cls: 'dropdown vk-tvo-day', attr: { 'aria-label': tx('Day') } });
+    for (const d of rp.days) { const o = pick.createEl('option', { text: `${d.date} · ${d.first}–${d.last}`, value: d.date }); if (d.date === rp.date) o.selected = true; }
+    pick.value = rp.date;
+    pick.addEventListener('change', () => { rp.date = pick.value; });
+    vkTabs(bar, [[5, `5 ${tx('min')}`], [15, `15 ${tx('min')}`], [30, `30 ${tx('min')}`]], rp.step, (k) => { rp.step = k; vkTabsSet(steps, k); });
+    const steps = bar.lastChild;
+    const go = vkButton(bar, tx(rp.loading ? 'Loading…' : 'Load day'), async () => {
+      this.stopReplay();
+      rp.loading = true; go.disabled = true;
+      try { rp.data = await this.plugin.loadTvReplay(b.ticker, rp.date, rp.step); rp.i = 0; rp.err = ''; } catch (e) { rp.data = null; rp.err = e.message; }
+      rp.loading = false;
+      if (this.section === 'replay' && this.contentEl.isConnected) softRender(this, () => this.renderBody());
+    }, { kind: 'secondary', icon: 'history' });
+    go.disabled = !!rp.loading;
+    if (rp.err) root.createEl('p', { cls: 'tvj-muted', text: rp.err });
+    const data = rp.data;
+    if (!data || data.ticker !== b.ticker) return;
+    const play = root.createDiv({ cls: 'vk-tvo-player' });
+    const btn = vkButton(play, tx('Play'), () => (this.replayTimer ? this.stopReplay() : this.playReplay()), { kind: 'secondary', icon: 'play', iconOnly: true });
+    const slider = play.createEl('input', { cls: 'vk-tvo-slider', attr: { type: 'range', min: '0', max: String(data.frames.length - 1), step: '1', 'aria-label': tx('Minute') } });
+    slider.value = String(rp.i);
+    const when = play.createSpan({ cls: 'vk-tvo-when' });
+    const frame = root.createDiv({ cls: 'vk-tvo-frame' });
+    this.replayUi = { btn, slider, when, frame, data };
+    slider.addEventListener('input', () => { rp.i = +slider.value; this.paintFrame(); });
+    this.paintFrame();
+  }
+  /** Draws the replay's current frame in place: the minute, the totals, the walls and the chart. */
+  paintFrame() {
+    const ui = this.replayUi, rp = this.replay;
+    if (!ui || !ui.frame.isConnected) return;
+    const data = ui.data, f = tvReplayFrame(data, rp.i);
+    if (!f) return;
+    const r = data.ratio, fut = data.future;
+    const c = { r, fut, price: (x) => (x === null || x === undefined ? '—' : r ? futTick(fut, x * r).toFixed(2) : String(x)) };
+    ui.slider.value = String(rp.i);
+    ui.when.setText(`${data.date} ${f.minute} ET · ${tx('Spot')} ${c.price(f.spot)}`);
+    const box = ui.frame;
+    box.empty();
+    this.replayTimeline(box, data, ui);
+    const card = vkCard(box, { label: `${tx('Dealer force')} · 0DTE`, cls: 'vk-tvb-forcecard' });
+    this.forceGauges(card, f.totals, f.totals.gex < 0);
+    const chips = box.createDiv({ cls: 'vk-tvb-chips' });
+    for (const [label, k] of [['Call wall', f.callWall], ['Put wall', f.putWall], ['Biggest gamma', f.node]]) if (k !== null && k !== undefined) vkChip(chips, `${tx(label)} ${c.price(k)}`);
+    const metric = ['gex', 'dex', 'vex', 'cex'].includes(this.expMetric) ? this.expMetric : 'gex';
+    const bar = box.createDiv({ cls: 'vk-tvo-controls' });
+    vkTabs(bar, [['gex', 'GEX'], ['dex', 'DEX'], ['vex', tx('Vanna')], ['cex', tx('Charm')]], metric, (k) => { this.expMetric = k; this.paintFrame(); });
+    const chart = vkCard(box, { label: `0DTE · ${tx('by strike')} · $M`, cls: 'vk-tvo-chart' });
+    this.exposureChart(chart, f.exposure, metric, f.spot, c, null);
+  }
+  /** The day on one strip: the spot as a line, net 0DTE gamma per minute as dots (up colour positive, down colour negative, bigger when larger),
+   *  and the playhead at the minute shown. Tap it to jump there. */
+  replayTimeline(parent, data, ui) {
+    if (!ui.series) ui.series = data.frames.map((_, i) => tvReplayFrame(data, i)).filter(Boolean);
+    const S = ui.series, n = S.length, rp = this.replay;
+    if (n < 2) return;
+    const spots = S.map((f) => f.spot), lo = Math.min(...spots), hi = Math.max(...spots), big = Math.max(...S.map((f) => Math.abs(f.totals.gex))) || 1;
+    const card = vkCard(parent, { label: tx('Day'), cls: 'vk-tvb-timecard' });
+    const wrap = tvChart(card, 104, `${tx('Spot')} ${spots[0]} → ${spots[n - 1]}`, (svg, W) => {
+      const X = (i) => 12 + (i / (n - 1)) * (W - 24), Y = (v) => 10 + (1 - (v - lo) / (hi - lo || 1)) * 44;
+      svgEl(svg, 'path', { d: S.map((f, i) => `${i ? 'L' : 'M'}${X(i).toFixed(1)},${Y(f.spot).toFixed(1)}`).join(''), class: 'vk-tvb-cmline' });
+      S.forEach((f, i) => {
+        const g = f.totals.gex;
+        const dot = svgEl(svg, 'circle', { cx: X(i), cy: 76, r: 2 + 4 * (Math.abs(g) / big), class: `vk-tvb-tdot ${g > 0 ? 'is-up' : g < 0 ? 'is-down' : ''}` });
+        svgEl(dot, 'title').textContent = `${f.minute} · ${tx('Spot')} ${f.spot} · ${tx('Net GEX 0DTE')} ${tvMoney(g)}`;
+      });
+      svgEl(svg, 'line', { x1: X(rp.i), x2: X(rp.i), y1: 4, y2: 90, class: 'vk-tvb-head' });
+      tvText(svg, 12, 100, S[0].minute, 'vk-tvb-axis');
+      tvText(svg, W - 12, 100, S[n - 1].minute, 'vk-tvb-axis', 'end');
+    }, 'vk-tvb-time');
+    wrap.addEventListener('click', (e) => {
+      const r = wrap.getBoundingClientRect();
+      rp.i = Math.max(0, Math.min(n - 1, Math.round(((e.clientX - r.left - 12) / ((r.width - 24) || 1)) * (n - 1))));
+      this.paintFrame();
+    });
+  }
+  playReplay() {
+    const ui = this.replayUi;
+    if (!ui) return;
+    if (this.replay.i >= ui.data.frames.length - 1) this.replay.i = 0;
+    setIcon(ui.btn.querySelector('.vk-btn-icon') || ui.btn, 'pause');
+    ui.btn.setAttribute('aria-label', tx('Pause'));
+    this.replayTimer = window.setInterval(() => {
+      if (!ui.frame.isConnected || this.replay.i >= ui.data.frames.length - 1) return this.stopReplay();
+      this.replay.i += 1;
+      this.paintFrame();
+    }, 700);
+  }
+  stopReplay() {
+    if (this.replayTimer) window.clearInterval(this.replayTimer);
+    this.replayTimer = null;
+    const ui = this.replayUi;
+    if (ui && ui.btn) { setIcon(ui.btn.querySelector('.vk-btn-icon') || ui.btn, 'play'); ui.btn.setAttribute('aria-label', tx('Play')); }
+  }
+  async onClose() { this.stopReplay(); }
 
   /** Level | future | ETF | vs spot | strength, high to low, coloured by kind. */
   levelTable(parent, b, levels) {
@@ -171,6 +576,7 @@ class TrueVisionView extends ItemView {
     rungs.forEach((r, i) => {
       if (i === at) spotLine();
       const row = box.createDiv({ cls: `vk-tv-rung is-${r.kind}${r.nearest ? ' is-near' : ''}${r.inEm ? ' is-em' : ''}` });
+      row.createSpan({ cls: 'vk-tv-dot', attr: { role: 'img', 'aria-label': `${tx('Strength')}: ${r.strength}`, style: `--s:${Math.min(4, r.strength)}` } });
       const price = row.createDiv({ cls: 'vk-tv-price' });
       price.createSpan({ cls: 'vk-tv-big', text: onFuture && r.future !== null ? r.future.toFixed(2) : String(r.etf) });
       if (onFuture) price.createSpan({ cls: 'vk-tv-etf', text: `${b.ticker} ${r.etf}` });
@@ -181,8 +587,6 @@ class TrueVisionView extends ItemView {
         dist.createSpan({ cls: 'vk-tv-pts', text: signed(r.pts, onFuture ? 0 : 2) });
         dist.createSpan({ cls: 'vk-tv-pct', text: `${signed(r.pct, 2)}%` });
       }
-      const pips = row.createDiv({ cls: 'vk-tv-strength', attr: { role: 'img', 'aria-label': `${tx('Strength')}: ${r.strength}` } });
-      for (let k = 0; k < Math.max(3, r.strength); k++) pips.createSpan({ cls: k < r.strength ? 'is-on' : '' });
     });
     if (at === rungs.length) spotLine();
     if (b.em && b.spot) parent.createDiv({ cls: 'vk-tv-key', text: `${tx('Bright edge: inside the expected move')} ±${onFuture ? (b.em * b.ratio).toFixed(0) : b.em}` });

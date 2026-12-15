@@ -347,679 +347,168 @@ const MUSIC_EXTS = ['mp3', 'm4a', 'aac', 'wav', 'ogg', 'oga', 'flac', 'opus'];
 /** Whether this is desktop Obsidian, where a pane can hold a whole website (with its sign-in), not only a player. */
 const canBrowse = () => { try { return typeof window.require === 'function' && !!window.require('electron'); } catch (e) { return false; } };
 
-// A pane for music while you journal: your own files as a playlist, or the player of
-// YouTube from a pasted link. It keeps playing while you work in the other panes.
+// A screen for music while you journal: what plays now, then where to find more (a pasted link, YouTube, SoundCloud, the
+// radio, your own files), your playlists and what comes next. The radio and your files play in the plugin itself, so the
+// music goes on when this screen is left or closed.
+
+/** A time as m:ss (h:mm:ss from an hour). */
+function musicClock(seconds) {
+  const t = Math.max(0, Math.floor(Number(seconds) || 0));
+  const h = Math.floor(t / 3600), m = Math.floor((t % 3600) / 60);
+  return `${h ? `${h}:${String(m).padStart(2, '0')}` : m}:${String(t % 60).padStart(2, '0')}`;
+}
+
+/** A section's head on the Music screen: a mono label (with a count) and quiet links at the end. links = [[label, run], ...]. */
+function musicHead(parent, label, links = []) {
+  const head = parent.createDiv({ cls: 'vm-head' });
+  head.createSpan({ cls: 'vm-mono vm-head-label', text: label });
+  for (const [text, run] of links) head.createEl('button', { cls: 'vm-link', text }).addEventListener('click', run);
+  return head;
+}
+
+/** One hairline row: a button that plays (a number or a picture, the name, a line under it) and small buttons at its end.
+ *  o: { name, sub, thumb, number, on, cls, id (marks the row playing with the radio or files), aria, play, actions: [{ icon | text, label, run }] }. */
+function musicRow(list, o) {
+  const row = list.createDiv({ cls: `vm-row${o.on ? ' is-playing' : ''}${o.cls ? ' ' + o.cls : ''}` });
+  if (o.id) row.setAttribute('data-pane-id', o.id);
+  const main = row.createEl('button', { cls: 'vm-row-main', attr: { 'aria-label': o.aria || `${tx('Play')} ${o.name}` } });
+  if (o.number) main.createSpan({ cls: 'vm-row-n vm-mono', text: o.number });
+  if (o.thumb) main.createEl('img', { cls: 'vm-row-thumb', attr: { src: o.thumb, alt: '', loading: 'lazy' } });
+  const words = main.createSpan({ cls: 'vm-row-words' });
+  words.createSpan({ cls: 'vm-row-name', text: o.name });
+  if (o.sub) words.createSpan({ cls: 'vm-row-sub', text: o.sub });
+  if (o.play) main.addEventListener('click', o.play);
+  for (const a of o.actions || []) {
+    const b = row.createEl('button', { cls: `vm-row-act${a.cls ? ' ' + a.cls : ''}`, attr: { 'aria-label': a.label } });
+    if (a.icon) setIcon(b, a.icon); else b.setText(a.text);
+    b.addEventListener('click', (e) => { e.stopPropagation(); a.run(e); });
+  }
+  return row;
+}
+
+/** The "⋯" menu of the Music screen. `o`: { item (the song as a playlist item, or null), link (its page, or ''), noAds,
+ *  video ('Show video' | 'Hide video' | ''), synced (lyrics with timings are on), run: { queue, playlists(menu), video, open,
+ *  earlier, later, reset } }. */
+function musicMoreMenu(menu, o) {
+  const add = (title, icon, run, disabled = false) => menu.addItem((m) => { m.setTitle(tx(title)).setIcon(icon).setDisabled(disabled); if (!disabled) m.onClick(run); });
+  add('Add to the queue', 'list-plus', o.run.queue, !o.item);
+  if (o.item) o.run.playlists(menu); else add('Add to a playlist', 'list-music', () => {}, true);
+  menu.addSeparator();
+  if (o.video) add(o.video, 'tv', o.run.video);
+  add('Open in the browser', 'external-link', o.run.open, !o.link);
+  if (o.synced) {
+    menu.addSeparator();
+    add('Lyrics earlier by a second', 'minus', o.run.earlier);
+    add('Lyrics later by a second', 'plus', o.run.later);
+    add("Back to the lyrics' own timing", 'rotate-ccw', o.run.reset);
+  }
+  if (o.noAds) { menu.addSeparator(); add('No ads', 'shield-check', () => {}, true); }
+}
+
 class MusicView extends ItemView {
   constructor(leaf, plugin) {
     super(leaf);
     this.plugin = plugin;
+    this.openLists = new Set(); // the playlists unfolded on this screen
   }
   getViewType() { return MUSIC_VIEW_TYPE; }
   getDisplayText() { return tx('Music'); }
   getIcon() { return 'music'; }
 
   async onOpen() {
+    // one Music screen: a second one (from a restored layout) is closed, so there is one now-playing and one page
+    for (const leaf of this.app.workspace.getLeavesOfType(MUSIC_VIEW_TYPE)) if (leaf !== this.leaf) leaf.detach();
     this.register(keepLocalized(this.contentEl));
     playEnter(this.contentEl);
     this.render();
   }
 
-  async onClose() {}
+  /** Closing the screen: a YouTube or SoundCloud page would go silent with it, so the song moves to the link player if it can. */
+  async onClose() { this.ytControl = null; this.ytShow = null; this.plugin.handOffMusic(); }
 
-  /** YouTube as a music player: the video's cover, its title, a time line and Previous / Play / Next, with a
-   *  queue that plays on by itself and a search. The YouTube page itself plays in the pane, tucked away (the way
-   *  a tab plays in the background); "Show video" brings it into view. Nothing is downloaded and the page is not
-   *  changed: it is only asked to play, pause, skip, seek and search, and what it plays (advertisements
-   *  included) is YouTube's own. Everything here updates in place: redrawing the pane would restart the page. */
-  renderYouTubePlayer(root, source, links) {
-    const settings = this.plugin.settings;
-    const save = () => this.plugin.saveData(settings);
-    const watch = (id) => `https://www.youtube.com/watch?v=${id}`;
-    if (!Array.isArray(settings.ytQueue)) settings.ytQueue = [];
+  // ---- the radio's and your files' sound is the plugin's (it goes on when this screen is left); these only ask it ----
+  folder() { return this.plugin.musicFolder(); }
+  files() { return this.plugin.musicFiles(); }
+  playFile(index) { return this.plugin.musicPlayFile(index); }
+  playStation(station, list) { this.plugin.musicPlayStation(station, list); }
 
-    const bar = root.createDiv({ cls: 'tvj-options tvj-youtube-bar' });
-    const input = bar.createEl('input', { type: 'text', cls: 'tvj-prompt', attr: { placeholder: 'Paste a YouTube link, or type to search', 'aria-label': 'Paste a YouTube link, or type to search' } });
-    const playButton = musicBarButton(bar, 'Play', 'primary');
-    const queueButton = musicBarButton(bar, '+ Queue', 'secondary');
+  /** Marks the radio station or file that plays, in the lists on screen (nothing is drawn again). */
+  markPlaying() {
+    const p = this.plugin.panePlaying;
+    for (const row of this.contentEl.querySelectorAll('[data-pane-id]')) row.classList.toggle('is-playing', !!p && row.getAttribute('data-pane-id') === p.id);
+  }
+  /** The playlists were changed somewhere: they are drawn again here. */
+  refreshPlaylists() { if (this.listsHost && this.listsHost.isConnected) this.paintPlaylists(); }
 
-    const card = root.createDiv({ cls: 'tvj-card tvj-player tvj-poster' });
-    const cover = card.createEl('img', { cls: 'tvj-player-cover', attr: { alt: '' } });
-    const info = card.createDiv({ cls: 'tvj-player-info' });
-    const title = info.createDiv({ cls: 'tvj-music-now-title', text: links.length ? '…' : 'Paste a YouTube link above to start.' });
-    const artist = info.createDiv({ cls: 'tvj-muted' });
-    const line = info.createDiv({ cls: 'tvj-player-line', attr: { role: 'slider', 'aria-label': 'Position in the song', tabindex: '0' } });
-    const fill = line.createDiv({ cls: 'tvj-player-fill' });
-    const times = info.createDiv({ cls: 'tvj-player-times' });
+  // ---- what plays now: one block for every source, painted from the plugin's now-playing ----
+  /** The cover behind everything, in black and white and blurred; it cross-fades between two layers as songs change. */
+  setBackdrop(art) {
+    const bg = this.bg;
+    if (!bg || bg.art === art) return;
+    bg.art = art;
+    const next = bg.layers[bg.on ? 0 : 1], last = bg.layers[bg.on ? 1 : 0];
+    if (art) { next.setAttribute('src', art); next.addClass('is-on'); } else next.removeClass('is-on');
+    last.removeClass('is-on');
+    bg.on = !bg.on;
+  }
+
+  mountNow(now) {
+    const plugin = this.plugin, settings = plugin.settings;
+    now.setAttribute('role', 'region');
+    now.setAttribute('aria-label', tx('Now playing'));
+    const cover = now.createEl('img', { cls: 'vm-cover', attr: { alt: '', src: NOTE_COVER } });
+    const meta = now.createDiv({ cls: 'vm-meta' });
+    const words = meta.createDiv({ cls: 'vm-meta-words' });
+    const title = words.createDiv({ cls: 'vm-now-title' });
+    const artist = words.createDiv({ cls: 'vm-now-artist' });
+    const acts = meta.createDiv({ cls: 'vm-meta-acts' });
+    plugin.mountSaveButtons(acts, this, 'vm-round', false);
+    const more = acts.createEl('button', { cls: 'vm-round vm-more', attr: { 'aria-label': tx('More'), 'aria-haspopup': 'menu' } });
+    setIcon(more, 'more-horizontal');
+    const scrub = now.createDiv({ cls: 'vm-scrub', attr: { role: 'slider', tabindex: '0', 'aria-label': tx('Position in the song'), 'aria-valuemin': '0', 'aria-valuemax': '0', 'aria-valuenow': '0' } });
+    const track = scrub.createDiv({ cls: 'vm-scrub-track' });
+    const fill = track.createDiv({ cls: 'vm-scrub-fill' });
+    const times = now.createDiv({ cls: 'vm-times vm-mono' });
     const at = times.createSpan({ text: '0:00' });
-    const total = times.createSpan({ text: '0:00' });
-    const keys = info.createDiv({ cls: 'tvj-options tvj-music-keys' });
-    const previous = keys.createEl('button', { text: tx('Previous') });
-    const toggle = keys.createEl('button', { text: tx('Play'), cls: 'mod-cta' });
-    const next = keys.createEl('button', { text: tx('Next') });
-    dressPlayer(card, cover, info, previous, toggle, next);
-    const reveal = keys.createEl('button', { text: tx('Show video') });
-    this.plugin.mountSaveButtons(keys, this, 'tvj-music-save');
-    this.plugin.mountLyrics(info, this, true);
+    const total = times.createSpan({ text: '-0:00' });
 
-    const resultsBox = root.createDiv({ cls: 'tvj-player-results' });
-    const queueBox = root.createDiv({ cls: 'tvj-player-queue' });
+    const keys = now.createDiv({ cls: 'vm-keys' });
+    const key = (icon, text, cls = '') => { const b = keys.createEl('button', { cls: `vm-key ${cls}`, attr: { 'aria-label': tx(text) } }); setIcon(b, icon); return b; };
+    const shuffleKey = key('shuffle', 'Shuffle what is next', 'vm-key--quiet');
+    const previous = key('skip-back', 'Previous');
+    const play = key('play', 'Play', 'vm-play');
+    const next = key('skip-forward', 'Next');
+    const repeatKey = key('repeat', 'Repeat', 'vm-key--quiet');
+    const resume = now.createEl('button', { cls: 'vm-resume is-hidden' });
 
-    // Opening the pane does not start the last song by itself (YouTube would autoplay it): the page opens blank and
-    // the song waits on the card until Play. Settings -> "Resume music when the Music pane opens" brings it back.
-    const autoplay = !!this.autoplayOnce;
-    this.autoplayOnce = false;
-    const resume = !!settings.musicResume;
-    const lastTarget = links.length ? youtubeTarget(links[0]) : null;
-    let waiting = !resume && lastTarget && lastTarget.video ? lastTarget.video : '';
-    const firstPage = resume && links[0] ? links[0] : 'about:blank';
-
-    const stage = root.createDiv({ cls: 'tvj-music-site tvj-player-page is-away' });
-    const site = document.createElement('webview');
-    site.setAttribute('src', firstPage);
-    site.setAttribute('partition', 'persist:tvj-music');
-    site.setAttribute('useragent', navigator.userAgent.replace(/\s?(obsidian|Electron)\/[\d.]+/gi, ''));
-    stage.appendChild(site);
-    this.site = site;
-    this.siteKey = source.key;
-    const show = (on) => {
-      stage.classList.toggle('is-away', !on);
-      reveal.setText(tx(on ? 'Hide video' : 'Show video'));
+    const videoToggle = () => {
+      if (this.forceWeb) this.hideVideo();
+      else if (this.ytShow) this.ytShow();
+      else this.showVideo();
     };
-    reveal.addEventListener('click', () => show(stage.classList.contains('is-away')));
-    let ready = false;
-    site.addEventListener('dom-ready', () => { ready = true; });
-    const ask = (code) => (ready ? site.executeJavaScript(code, true).catch(() => null) : Promise.resolve(null));
-    const navigate = (url) => site.setAttribute('src', url);
-    const alive = () => site.isConnected;
-    this.driver = { navigate };
-    const clock = (seconds) => { const t = Math.max(0, Math.floor(seconds || 0)); const h = Math.floor(t / 3600); const m = Math.floor((t % 3600) / 60); return `${h ? `${h}:${String(m).padStart(2, '0')}` : m}:${String(t % 60).padStart(2, '0')}`; };
-    const go = (id) => {
-      if (this.plugin.linkEl) this.plugin.linkEl.pause();
-      settings.musicLinks = { ...(settings.musicLinks || {}), youtube: [watch(id), ...((settings.musicLinks || {}).youtube || []).filter((x) => x !== watch(id))].slice(0, 12) };
-      save();
-      ended = '';
-      asked = Date.now();
-      navigate(watch(id));
+    const videoWord = () => {
+      const n = plugin.nowPlaying;
+      const canShow = !!(n && n.source === 'link' && musicSourceOf(n.link) && musicSourceOf(n.link).key === 'youtube' && canBrowse());
+      if (!(this.ytShow || this.forceWeb || canShow)) return '';
+      return this.ytShow || this.forceWeb ? (this.forceWeb || (this.ytShown && this.ytShown()) ? 'Hide video' : 'Show video') : 'Show video';
     };
-
-    // ---- the queue: plays on by itself when a video ends ----
-    const titleOf = async (id) => {
-      // the video's real title, from YouTube's own "oEmbed" address (made for showing a link's title)
-      try {
-        const url = `https://www.youtube.com/oembed?format=json&url=${encodeURIComponent(watch(id))}`;
-        const data = (await requestUrl({ url })).json;
-        return data && data.title ? { title: String(data.title).slice(0, 160), by: String(data.author_name || '').slice(0, 80) } : null;
-      } catch (e) {
-        return null;
-      }
-    };
-    const paintQueue = () => {
-      queueBox.empty();
-      const queue = settings.ytQueue;
-      if (!queue.length) return;
-      const head = queueBox.createDiv({ cls: 'tvj-player-head' });
-      head.createDiv({ cls: 'tvj-card-title', text: 'Queue' });
-      musicBarButton(head, 'Clear', 'quiet').addEventListener('click', () => { settings.ytQueue = []; save(); paintQueue(); });
-      const list = queueBox.createDiv({ cls: 'tvj-music-list' });
-      queue.forEach((item, i) => {
-        const row = list.createDiv({ cls: `tvj-music-row ${state && state.id === item.id ? 'is-playing' : ''}` });
-        const b = row.createEl('button', { cls: 'tvj-music-track', attr: { 'aria-label': `Play ${item.title || item.id}` } });
-        b.createEl('img', { cls: 'tvj-player-thumb', attr: { src: `https://i.ytimg.com/vi/${item.id}/default.jpg`, alt: '', loading: 'lazy' } });
-        const words = b.createSpan({ cls: 'tvj-player-words' });
-        words.createSpan({ cls: 'tvj-music-name', text: item.title || watch(item.id) });
-        if (item.by) words.createSpan({ cls: 'tvj-music-n', text: item.by });
-        b.addEventListener('click', () => go(item.id));
-        row.createEl('button', { text: '×', cls: 'tvj-music-remove', attr: { 'aria-label': 'Remove from the queue' } }).addEventListener('click', () => { settings.ytQueue = settings.ytQueue.filter((_x, k) => k !== i); save(); paintQueue(); });
+    more.addEventListener('click', (e) => {
+      const n = plugin.nowPlaying, item = plugin.nowItem(), lyr = this.lyr;
+      const menu = new Menu();
+      musicMoreMenu(menu, {
+        item, link: (n && n.link) || '', noAds: !!(n && n.source === 'link'), video: videoWord(), synced: !!(lyr && lyr.state() === 'synced'),
+        run: {
+          queue: () => plugin.linkOpen(item.link, 'queue'),
+          playlists: (m) => plugin.playlistMenuItems(m, item),
+          video: videoToggle,
+          open: () => window.open(n.link),
+          earlier: () => lyr.nudge(-1), later: () => lyr.nudge(1), reset: () => lyr.reset(),
+        },
       });
-    };
-    const enqueue = async (id, known) => {
-      if (settings.ytQueue.some((x) => x.id === id)) return;
-      const item = { id, title: known && known.title ? known.title : '', by: known && known.by ? known.by : '' };
-      settings.ytQueue = [...settings.ytQueue, item].slice(-100);
-      save();
-      paintQueue();
-      if (!item.title) {
-        const got = await titleOf(id);
-        if (got) { item.title = got.title; item.by = got.by; save(); paintQueue(); }
-      }
-    };
-    /** The queue item after the one playing (the first one when what plays is not in the queue). */
-    const following = () => {
-      const queue = settings.ytQueue;
-      if (!queue.length) return null;
-      const here = state ? queue.findIndex((x) => x.id === state.id) : -1;
-      return here + 1 < queue.length ? queue[here + 1] : null;
-    };
-
-    // ---- what the page is playing, read once a second ----
-    const wantVolume = () => { const v = Number(this.plugin.settings.musicVolume); return Number.isFinite(v) ? Math.max(0, Math.min(1, v)) : 1; };
-    // The loudness is set on YouTube's own player, which keeps it from one video to the next and evens out loud
-    // and quiet videos itself. Set on the <video> alone it was undone by the player with every new video, so the
-    // sound jumped until the next reading put it back. (The <video> is the fallback where there is no player.)
-    const setVolume = (share) => ask(`(() => { const s = ${Math.max(0, Math.min(1, share)).toFixed(3)}; const p = document.getElementById('movie_player'); const v = document.querySelector('video'); if (p && p.setVolume) { if (p.unMute) p.unMute(); p.setVolume(Math.round(s * 100)); } else if (v) { v.muted = false; v.volume = s; } })()`);
-    const READ = `(() => { const v = document.querySelector('video'); const p = document.getElementById('movie_player'); const m = navigator.mediaSession && navigator.mediaSession.metadata; return { id: new URLSearchParams(location.search).get('v') || '', title: (m && m.title) || document.title.replace(/ - YouTube$/, ''), artist: (m && m.artist) || '', duration: v && isFinite(v.duration) ? v.duration : 0, time: v ? v.currentTime : 0, paused: v ? v.paused : true, ended: v ? v.ended : false, volume: p && p.getVolume ? (p.isMuted && p.isMuted() ? 0 : p.getVolume() / 100) : v ? (v.muted ? 0 : v.volume) : -1, ad: !!document.querySelector('.ad-showing') }; })()`;
-    let state = null;
-    let ended = ''; // the video whose end has been acted on already
-    let asked = 0; // when a video was last asked for: one that does not start by itself gets one nudge
-    const paint = (st) => {
-      const changed = !state || !st || state.id !== st.id;
-      state = st;
-      if (!st || !st.id) return;
-      waiting = '';
-      const art = `https://i.ytimg.com/vi/${st.id}/hqdefault.jpg`;
-      if (cover.getAttribute('src') !== art) cover.setAttribute('src', art);
-      // during an advertisement the page names the advertisement, not the song: say so plainly
-      const name = st.ad ? tx('Advertisement') : st.title;
-      const by = st.ad ? '' : st.artist;
-      if (title.textContent !== name) title.setText(name);
-      if (artist.textContent !== by) artist.setText(by);
-      fillTo(fill, st.duration ? st.time / st.duration : 0);
-      at.setText(clock(st.time));
-      total.setText(clock(st.duration));
-      playIcon(toggle, !st.paused);
-      if (!st.ad) beatTrack(watch(st.id), beatClock(st.time, !st.paused), () => this.plugin.songBytes(watch(st.id)));
-      this.plugin.setNowPlaying({ title: name, by, cover: art, link: st.ad ? '' : watch(st.id), playing: !st.paused, time: Math.floor(st.time), duration: Math.floor(st.duration) }, {
-        toggle: () => toggle.click(), previous: () => previous.click(), next: () => next.click(),
-        seek: (share) => { if (state && state.duration) ask(`(() => { const v = document.querySelector('video'); if (v) v.currentTime = ${(share * state.duration).toFixed(2)}; })()`); },
-        volume: setVolume,
-      });
-      // the page sets its own loudness again with each new video: bring it back to the one chosen here
-      if (st.volume >= 0 && Math.abs(st.volume - wantVolume()) > 0.02) setVolume(wantVolume());
-      if (changed) paintQueue();
-      if (asked && !st.paused) asked = 0;
-      if (asked && st.paused && st.time < 1 && Date.now() - asked > 3000) {
-        asked = 0;
-        ask(`(() => { const v = document.querySelector('video'); if (v && v.paused) v.play().catch(() => {}); })()`);
-      }
-      // a playlist or the queue has a next song: YouTube's own "Up next" autoplay is switched off, so a video's end is
-      // ours to follow. With nothing of ours to play next it is left on, so the music goes on (a review or a long
-      // look at the journal often outlasts a song)
-      if (changed && !st.ad) {
-        const ours = !!this.plugin.playlistRun || !!following();
-        ask(`(() => { const b = document.querySelector('.ytp-autonav-toggle-button[aria-checked="${ours}"]'); if (b) b.click(); })()`);
-      }
-      // a video the playlist did not start (a search result, the queue, YouTube's own page) ends the playlist run
-      const run = this.plugin.playlistRun;
-      if (run && changed && !st.ad && Date.now() - (this.plugin.playlistRunAt || 0) > 8000) {
-        const list = this.plugin.playlists().find((p) => p.id === run.id);
-        const item = list && list.items[run.index];
-        const target = item ? youtubeTarget(item.link) : null;
-        if (target && target.video && !target.list && target.video !== st.id) this.plugin.playlistRun = null;
-      }
-      // the video is over (and it was not an advertisement): the playlist goes on, or else the queue
-      if (!st.ad && st.duration > 0 && (st.ended || st.time >= st.duration - 0.6) && ended !== st.id) {
-        ended = st.id;
-        if (!this.plugin.advancePlaylist(1)) {
-          const item = this.plugin.playlistRun ? null : following();
-          if (item) go(item.id);
-        }
-      }
-    };
-    if (waiting) {
-      cover.setAttribute('src', `https://i.ytimg.com/vi/${waiting}/hqdefault.jpg`);
-      const put = (k) => { if (waiting && k && !(state && state.id)) { title.setText(k.title || ''); artist.setText(k.by || ''); } };
-      const known = settings.ytQueue.find((x) => x.id === waiting);
-      if (known && known.title) put(known);
-      else titleOf(waiting).then(put);
-    }
-    this.ytTimer = window.setInterval(() => { if (alive()) ask(READ).then(paint); else window.clearInterval(this.ytTimer); }, 1000);
-    this.registerInterval(this.ytTimer);
-
-    toggle.addEventListener('click', () => {
-      if (waiting && !(state && state.id)) { const id = waiting; waiting = ''; go(id); return; }
-      ask(`(() => { const v = document.querySelector('video'); if (v) { if (v.paused) v.play(); else v.pause(); } })()`).then(() => ask(READ).then(paint));
+      menu.showAtMouseEvent(e);
     });
-    next.addEventListener('click', () => {
-      // a playlist first; inside a YouTube playlist link, YouTube's own Next; then the queue
-      if (this.plugin.advancePlaylist(1)) return;
-      const item = this.plugin.playlistRun ? null : following();
-      if (item) go(item.id);
-      else ask(`(() => { const b = document.querySelector('.ytp-next-button'); if (b) b.click(); })()`);
-    });
-    previous.addEventListener('click', () => {
-      const queue = settings.ytQueue;
-      const here = state ? queue.findIndex((x) => x.id === state.id) : -1;
-      if (state && state.time <= 4 && this.plugin.playlistRun && this.plugin.advancePlaylist(-1)) return;
-      if (state && state.time <= 4 && here > 0 && !this.plugin.playlistRun) { go(queue[here - 1].id); return; }
-      ask(`(() => { const v = document.querySelector('video'); const b = document.querySelector('.ytp-prev-button'); if (v && v.currentTime > 4) v.currentTime = 0; else if (b && b.offsetParent) b.click(); else if (v) v.currentTime = 0; })()`);
-    });
-    const seek = (clientX) => {
-      if (!state || !state.duration) return;
-      const box = line.getBoundingClientRect();
-      const to = Math.max(0, Math.min(1, (clientX - box.left) / box.width)) * state.duration;
-      fillTo(fill, to / state.duration);
-      ask(`(() => { const v = document.querySelector('video'); if (v) v.currentTime = ${to.toFixed(2)}; })()`);
-    };
-    line.addEventListener('pointerdown', (e) => seek(e.clientX));
-    line.addEventListener('keydown', (e) => {
-      if (!state || !state.duration || (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight')) return;
-      const to = Math.max(0, Math.min(state.duration, state.time + (e.key === 'ArrowRight' ? 5 : -5)));
-      ask(`(() => { const v = document.querySelector('video'); if (v) v.currentTime = ${to.toFixed(2)}; })()`);
-    });
-
-    // ---- search: YouTube's own search page is opened in the pane, and its results are listed here ----
-    const LIST = `(() => [...document.querySelectorAll('ytd-video-renderer')].slice(0, 20).map((el) => { const a = el.querySelector('a#video-title'); const id = a ? (new URL(a.href, location.href).searchParams.get('v') || '') : ''; const by = el.querySelector('ytd-channel-name a, #channel-name a'); const len = el.querySelector('ytd-thumbnail-overlay-time-status-renderer, .badge-shape-wiz__text'); return { id, title: a ? (a.getAttribute('title') || a.textContent || '').trim() : '', by: by ? by.textContent.trim() : '', length: len ? len.textContent.trim().split(/\\s*\\n\\s*/)[0] : '' }; }).filter((x) => x.id && x.title))()`;
-    let searching = 0;
-    const search = (words) => {
-      const turn = ++searching;
-      resultsBox.empty();
-      resultsBox.createEl('p', { cls: 'tvj-muted', text: 'Searching YouTube…' });
-      const playing = state && !state.paused;
-      navigate(`https://www.youtube.com/results?search_query=${encodeURIComponent(words)}`);
-      let tries = 0;
-      const look = () => {
-        if (turn !== searching || !alive()) return;
-        ask(LIST).then((found) => {
-          if (turn !== searching) return;
-          if ((!found || !found.length) && ++tries < 12) { window.setTimeout(look, 700); return; }
-          resultsBox.empty();
-          if (!found || !found.length) {
-            // the page did not give a list we can read: show YouTube's own page to pick from
-            resultsBox.createEl('p', { cls: 'tvj-muted', text: 'Pick a video on the YouTube page below.' });
-            show(true);
-            return;
-          }
-          const head = resultsBox.createDiv({ cls: 'tvj-player-head' });
-          head.createDiv({ cls: 'tvj-card-title', text: 'Results' });
-          head.createEl('button', { text: 'Close' }).addEventListener('click', () => { searching++; resultsBox.empty(); });
-          const list = resultsBox.createDiv({ cls: 'tvj-music-list' });
-          for (const item of found) {
-            const row = list.createDiv({ cls: 'tvj-music-row' });
-            const b = row.createEl('button', { cls: 'tvj-music-track', attr: { 'aria-label': `Play ${item.title}` } });
-            b.createEl('img', { cls: 'tvj-player-thumb', attr: { src: `https://i.ytimg.com/vi/${item.id}/default.jpg`, alt: '', loading: 'lazy' } });
-            const text = b.createSpan({ cls: 'tvj-player-words' });
-            text.createSpan({ cls: 'tvj-music-name', text: item.title });
-            text.createSpan({ cls: 'tvj-music-n', text: [item.by, item.length].filter(Boolean).join(' · ') });
-            b.addEventListener('click', () => go(item.id));
-            row.createEl('button', { text: '+', cls: 'tvj-music-remove', attr: { 'aria-label': 'Add to the queue' } }).addEventListener('click', () => enqueue(item.id, item));
-          }
-        });
-      };
-      window.setTimeout(look, 1200);
-      if (playing) notify('The search uses the player\'s page, so the song stopped. Pick a result to go on.');
-    };
-
-    const typed = () => input.value.trim();
-    const submit = (toQueue) => {
-      const text = typed();
-      if (!text) return;
-      const target = youtubeTarget(text) || (/^[\w-]{11}$/.test(text) ? { video: text, list: '' } : null);
-      if (!target) { search(text); return; }
-      input.value = '';
-      if (target.video && toQueue) { enqueue(target.video); return; }
-      if (target.video && !target.list) { go(target.video); return; }
-      // a playlist: YouTube's own page runs it
-      const link = /^https?:\/\//.test(text) ? text : watch(target.video);
-      this.openLink(source, link);
-    };
-    input.addEventListener('keydown', (e) => { if (e.key === 'Enter') submit(e.shiftKey); });
-    playButton.addEventListener('click', () => submit(false));
-    queueButton.addEventListener('click', () => submit(true));
-
-    paintQueue();
-    // a song picked from a playlist (or reached by Next) starts at once, with the same nudge a picked video gets
-    if (autoplay && links[0]) {
-      const t = youtubeTarget(links[0]);
-      waiting = '';
-      if (t && t.video && !t.list) go(t.video);
-      else { asked = Date.now(); navigate(links[0]); }
-    }
-  }
-
-  // ---- sound that plays in the pane itself: a radio station or one of your files ----
-
-  /** The pane's one player. It lives outside the redraw, so the sound goes on when the screen is drawn again. */
-  player() {
-    if (!this.audio) {
-      this.audio = new Audio();
-      watchBeat(this.audio);
-      this.audio.controls = true;
-      this.audio.className = 'tvj-music-audio';
-      { const v = Number(this.plugin.settings.musicVolume); this.audio.volume = Number.isFinite(v) ? Math.max(0, Math.min(1, v)) : 1; }
-      this.audio.addEventListener('play', () => { if (this.plugin.linkEl) this.plugin.linkEl.pause(); });
-      this.audio.addEventListener('ended', () => { if (this.playing && this.playing.kind === 'file') this.playFile(this.playing.index + 1); });
-      this.audio.addEventListener('error', () => { if (this.playing && this.playing.kind === 'radio') notify('That station could not be played. Try another one.'); });
-      const report = () => {
-        if (!this.playing) return;
-        const audio = this.audio;
-        const file = this.playing.kind === 'file';
-        this.plugin.setNowPlaying({ title: this.playing.label, by: tx(file ? 'My music' : 'Radio'), cover: '', playing: !audio.paused, time: Math.floor(audio.currentTime || 0), duration: file && Number.isFinite(audio.duration) ? Math.floor(audio.duration) : 0 }, {
-          toggle: () => { if (audio.paused) audio.play().catch(() => {}); else audio.pause(); },
-          volume: (share) => { audio.volume = Math.max(0, Math.min(1, share)); },
-          ...(file ? { previous: () => this.playFile(this.playing.index - 1), next: () => this.playFile(this.playing.index + 1), seek: (share) => { if (Number.isFinite(audio.duration)) audio.currentTime = share * audio.duration; } } : {}),
-        });
-      };
-      let lastSecond = -1;
-      this.audio.addEventListener('timeupdate', () => { const second = Math.floor(this.audio.currentTime || 0); if (second !== lastSecond) { lastSecond = second; report(); } });
-      for (const event of ['play', 'playing', 'pause', 'loadstart']) this.audio.addEventListener(event, report);
-      this.register(() => { this.audio.pause(); if (this.audioUrl) URL.revokeObjectURL(this.audioUrl); });
-    }
-    return this.audio;
-  }
-
-  /** The player with what it is playing, placed into the pane. */
-  /** The radio's and your files' player, as a stage like the others: the name, LIVE for a station (with a line and
-   *  times for a file), and the keys: back and forward step through the stations or files, the round key plays and
-   *  pauses, and a slider sets the volume. */
-  showPlayer(root) {
-    if (!this.audio || !this.playing) return;
-    const audio = this.audio, radio = this.playing.kind === 'radio';
-    const card = root.createDiv({ cls: 'tvj-card tvj-player tvj-music-playing' });
-    const cover = card.createEl('img', { cls: 'tvj-player-cover', attr: { alt: '', src: NOTE_COVER } });
-    const info = card.createDiv({ cls: 'tvj-player-info' });
-    info.createDiv({ cls: 'tvj-music-now-title', text: this.playing.label });
-    const sub = info.createDiv({ cls: 'tvj-muted tvj-player-sub' });
-    if (radio) {
-      sub.createSpan({ cls: 'tvj-live', text: tx('Live') });
-      sub.appendText(tx('Radio'));
-    } else sub.setText(tx('My music'));
-    let fill = null, at = null, total = null;
-    if (!radio) {
-      const line = info.createDiv({ cls: 'tvj-player-line', attr: { role: 'slider', 'aria-label': 'Position in the song', tabindex: '0' } });
-      fill = line.createDiv({ cls: 'tvj-player-fill' });
-      const times = info.createDiv({ cls: 'tvj-player-times' });
-      at = times.createSpan({ text: '0:00' });
-      total = times.createSpan({ text: '0:00' });
-      line.addEventListener('pointerdown', (e) => {
-        if (!(audio.duration > 0)) return;
-        const box = line.getBoundingClientRect();
-        audio.currentTime = Math.max(0, Math.min(1, (e.clientX - box.left) / box.width)) * audio.duration;
-      });
-    }
-    const keys = info.createDiv({ cls: 'tvj-options tvj-music-keys' });
-    const previous = keys.createEl('button', { text: 'Previous' });
-    const toggle = keys.createEl('button', { text: 'Play', cls: 'mod-cta' });
-    const next = keys.createEl('button', { text: 'Next' });
-    dressPlayer(card, cover, info, previous, toggle, next);
-    const step = (dir) => {
-      if (!radio) { this.playFile(this.playing.index + dir); return; }
-      const list = (this.stations && this.stations[this.plugin.settings.radioTag]) || [];
-      const i = list.findIndex((x) => x.id === this.playing.id);
-      if (i >= 0 && list.length > 1) this.playStation(list[(i + dir + list.length) % list.length]);
-    };
-    previous.addEventListener('click', () => step(-1));
-    next.addEventListener('click', () => step(1));
-    toggle.addEventListener('click', () => (audio.paused ? audio.play().catch(() => {}) : audio.pause()));
-    const volume = keys.createEl('input', { cls: 'tvj-volume', attr: { type: 'range', min: '0', max: '1', step: '0.01', 'aria-label': 'Volume' } });
-    volume.value = String(audio.volume);
-    volume.addEventListener('input', () => { audio.volume = Number(volume.value); });
-    volume.addEventListener('change', async () => { this.plugin.settings.musicVolume = audio.volume; await this.plugin.saveData(this.plugin.settings); });
-    const clock = (sec) => `${Math.floor(sec / 60)}:${String(Math.floor(sec % 60)).padStart(2, '0')}`;
-    const sync = () => {
-      if (!card.isConnected) { for (const k of ['play', 'pause', 'timeupdate']) audio.removeEventListener(k, sync); return; }
-      playIcon(toggle, !audio.paused);
-      card.toggleClass('is-live', radio && !audio.paused);
-      if (fill) {
-        const known = audio.duration > 0 && Number.isFinite(audio.duration);
-        fillTo(fill, known ? audio.currentTime / audio.duration : 0);
-        at.setText(clock(audio.currentTime || 0));
-        total.setText(known ? clock(audio.duration) : '0:00');
-      }
-    };
-    for (const k of ['play', 'pause', 'timeupdate']) audio.addEventListener(k, sync);
-    sync();
-  }
-
-  playStation(station) {
-    const audio = this.player();
-    this.playing = { kind: 'radio', label: station.name, id: station.id };
-    audio.src = station.url;
-    audio.play().catch(() => {});
-    this.render();
-  }
-
-  async loadStations(tag) {
-    const url = `${RADIO_API}?tag=${encodeURIComponent(tag)}&limit=40&order=clickcount&reverse=true&hidebroken=true&is_https=true`;
-    const rows = (await requestUrl({ url, headers: { 'User-Agent': 'Vision-Obsidian' } })).json;
-    const seen = new Set();
-    return (Array.isArray(rows) ? rows : [])
-      .filter((r) => r && r.name && /^https:\/\//.test(String(r.url_resolved || '')) && !seen.has(r.stationuuid) && seen.add(r.stationuuid))
-      .map((r) => ({ id: String(r.stationuuid), name: String(r.name).trim().slice(0, 80), url: String(r.url_resolved), country: String(r.countrycode || ''), bitrate: Number(r.bitrate) || 0 }));
-  }
-
-  async toggleSaved(station) {
-    const settings = this.plugin.settings;
-    const saved = settings.radioSaved || [];
-    settings.radioSaved = saved.some((x) => x.id === station.id) ? saved.filter((x) => x.id !== station.id) : [...saved, { id: station.id, name: station.name, url: station.url, country: station.country, bitrate: station.bitrate }].slice(-40);
-    await this.plugin.saveData(settings);
-    this.render();
-  }
-
-  renderRadio(root) {
-    const settings = this.plugin.settings;
-    const tag = RADIO_TAGS.includes(settings.radioTag) ? settings.radioTag : RADIO_TAGS[0];
-    const saved = settings.radioSaved || [];
-    const row = (list, station) => {
-      const line = list.createDiv({ cls: `tvj-music-row ${this.playing && this.playing.id === station.id ? 'is-playing' : ''}` });
-      const b = line.createEl('button', { cls: 'tvj-music-track', attr: { 'aria-label': `Play ${station.name}` } });
-      b.createSpan({ cls: 'tvj-music-name', text: station.name });
-      b.createSpan({ cls: 'tvj-music-n', text: [station.country, station.bitrate ? `${station.bitrate}k` : ''].filter(Boolean).join(' · ') });
-      b.addEventListener('click', () => this.playStation(station));
-      const kept = saved.some((x) => x.id === station.id);
-      line.createEl('button', { text: kept ? '★' : '☆', cls: 'tvj-music-remove', attr: { 'aria-label': kept ? 'Remove from your stations' : 'Keep this station' } }).addEventListener('click', () => this.toggleSaved(station));
-    };
-    if (saved.length) {
-      root.createDiv({ cls: 'tvj-card-title tvj-youtube-label', text: 'Your stations' });
-      const mine = root.createDiv({ cls: 'tvj-music-list' });
-      saved.forEach((station) => row(mine, station));
-    }
-    const tags = root.createDiv({ cls: 'tvj-options tvj-radio-tags' });
-    for (const t of RADIO_TAGS) {
-      tags.createEl('button', { text: t, cls: t === tag ? 'mod-cta' : '', attr: { 'aria-pressed': String(t === tag) } }).addEventListener('click', async () => {
-        settings.radioTag = t;
-        await this.plugin.saveData(settings);
-        this.render();
-      });
-    }
-    const list = root.createDiv({ cls: 'tvj-music-list' });
-    const note = root.createEl('p', { cls: 'tvj-muted', text: 'Loading stations…' });
-    this.stations = this.stations || {};
-    const show = (stations) => {
-      if (!list.isConnected) return;
-      note.setText(tx(stations.length ? 'Stations come from Radio Browser, an open directory. Each station plays its own stream.' : 'No stations found for this style.'));
-      stations.forEach((station) => row(list, station));
-    };
-    if (this.stations[tag]) show(this.stations[tag]);
-    else this.loadStations(tag).then((stations) => { this.stations[tag] = stations; show(stations); }).catch(() => { if (note.isConnected) note.setText(tx('The station list could not be loaded. Check your connection.')); });
-  }
-
-  folder() {
-    return normalizePath(`${this.plugin.settings.folder}/Music`);
-  }
-
-  /** Your music files, in name order: the playlist. */
-  files() {
-    const prefix = `${this.folder()}/`;
-    return this.app.vault.getFiles().filter((f) => f.path.startsWith(prefix) && MUSIC_EXTS.includes(f.extension.toLowerCase())).sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true }));
-  }
-
-  async addFiles(picked) {
-    await this.plugin.ensureFolder(this.folder());
-    let added = 0;
-    for (const file of picked) {
-      const ext = (file.name.split('.').pop() || '').toLowerCase();
-      if (!MUSIC_EXTS.includes(ext)) { notify(`Not a music file: ${file.name}`); continue; }
-      if (file.size > 60 * 1024 * 1024) { notify(`Too large (over 60 MB): ${file.name}`); continue; }
-      const base = safeName(file.name.replace(/\.[^.]+$/, '')) || 'Track';
-      let path = normalizePath(`${this.folder()}/${base}.${ext}`);
-      for (let n = 2; this.app.vault.getAbstractFileByPath(path); n++) path = normalizePath(`${this.folder()}/${base} ${n}.${ext}`);
-      await this.app.vault.createBinary(path, await file.arrayBuffer());
-      added++;
-    }
-    if (added) this.render();
-  }
-
-  /** Plays the file at `index` of the playlist; the next one follows by itself. */
-  async playFile(index) {
-    const list = this.files();
-    if (!list.length) return;
-    const at = ((index % list.length) + list.length) % list.length;
-    const file = list[at];
-    const audio = this.player();
-    if (this.audioUrl) URL.revokeObjectURL(this.audioUrl);
-    const ext = file.extension.toLowerCase();
-    const type = ext === 'mp3' ? 'audio/mpeg' : ext === 'm4a' || ext === 'aac' ? 'audio/mp4' : ext === 'oga' || ext === 'opus' ? 'audio/ogg' : `audio/${ext}`;
-    this.audioUrl = URL.createObjectURL(new Blob([await this.app.vault.readBinary(file)], { type }));
-    this.playing = { kind: 'file', label: file.basename, index: at, id: file.path };
-    audio.src = this.audioUrl;
-    audio.play().catch(() => {});
-    this.render();
-  }
-
-  renderFiles(root) {
-    const list = this.files();
-    const bar = root.createDiv({ cls: 'tvj-options' });
-    const input = bar.createEl('input', { attr: { type: 'file', accept: 'audio/*,.mp3,.m4a,.aac,.wav,.ogg,.flac,.opus', multiple: 'true', hidden: 'true' } });
-    input.addEventListener('change', () => { if (input.files && input.files.length) this.addFiles([...input.files]); });
-    bar.createEl('button', { text: 'Add music', cls: 'mod-cta' }).addEventListener('click', () => input.click());
-    const at = this.playing && this.playing.kind === 'file' ? this.playing.index : -1;
-    if (list.length) {
-      bar.createEl('button', { text: 'Previous' }).addEventListener('click', () => this.playFile(at - 1));
-      bar.createEl('button', { text: 'Next' }).addEventListener('click', () => this.playFile(at + 1));
-    }
-    if (!list.length) {
-      root.createEl('p', { cls: 'tvj-muted', text: 'Add your own music files to build a playlist. They are kept in the Music folder of your journal.' });
-      return;
-    }
-    const tracks = root.createDiv({ cls: 'tvj-music-list' });
-    list.forEach((file, i) => {
-      const row = tracks.createDiv({ cls: `tvj-music-row ${this.playing && this.playing.id === file.path ? 'is-playing' : ''}` });
-      const b = row.createEl('button', { cls: 'tvj-music-track', attr: { 'aria-label': `Play ${file.basename}` } });
-      b.createSpan({ cls: 'tvj-music-n', text: String(i + 1).padStart(2, '0') });
-      b.createSpan({ cls: 'tvj-music-name', text: file.basename });
-      b.addEventListener('click', () => this.playFile(i));
-      row.createEl('button', { text: '×', cls: 'tvj-music-remove', attr: { 'aria-label': `Remove ${file.basename}` } }).addEventListener('click', async () => {
-        if (!(await labAsk(`Remove "${file.basename}" from your music? The file goes to the trash.`, { yes: labSay('Remove', 'Gỡ') }))) return;
-        if (this.playing && this.playing.id === file.path) { this.audio.pause(); this.playing = null; }
-        await this.app.vault.trash(file, true);
-        this.render();
-      });
-    });
-  }
-
-  /** SoundCloud: its own player (no sign-in) for a pasted track, playlist or profile; the plugin follows it for the
-   *  lobby's music card, the lyrics and the keys. The links you used stay below. */
-  renderSoundCloud(root, source, links) {
-    const bar = root.createDiv({ cls: 'tvj-options tvj-youtube-bar' });
-    const input = bar.createEl('input', { type: 'text', cls: 'tvj-prompt', attr: { placeholder: source.hint, 'aria-label': source.hint } });
-    const go = () => { if (input.value.trim()) { this.openLink(source, input.value.trim()); input.value = ''; } };
-    input.addEventListener('keydown', (e) => { if (e.key === 'Enter') go(); });
-    musicBarButton(bar, 'Play', 'primary').addEventListener('click', go);
-    this.plugin.mountSaveButtons(bar, this, 'tvj-music-save');
-    if (!links.length) {
-      root.createEl('p', { cls: 'tvj-muted', text: 'Paste a SoundCloud link: a track, a playlist or a profile. Public tracks play without signing in; Go+ tracks play a 30-second preview.' });
-      return;
-    }
-    if (this.plugin.linkEl) this.plugin.linkEl.pause();
-    const stage = root.createDiv({ cls: 'tvj-music-stage is-soundcloud' });
-    this.autoplayOnce = false;
-    const frame = stage.createEl('iframe', { attr: { src: source.embed(links[0]), allow: 'autoplay; encrypted-media', title: 'SoundCloud', scrolling: 'no' } });
-    this.plugin.mountLyrics(root, this, true);
-    this.followSoundCloud(frame);
-    if (links.length > 1) {
-      root.createDiv({ cls: 'tvj-card-title tvj-youtube-label', text: 'Your links' });
-      const shelf = root.createDiv({ cls: 'tvj-music-list' });
-      links.slice(1).forEach((link) => {
-        const row = shelf.createDiv({ cls: 'tvj-music-row' });
-        const b = row.createEl('button', { cls: 'tvj-music-track' });
-        b.createSpan({ cls: 'tvj-music-name', text: link.replace(/^https?:\/\/(www\.|m\.)?soundcloud\.com\//, '').slice(0, 80) });
-        b.addEventListener('click', () => this.openLink(source, link));
-        row.createEl('button', { text: '×', cls: 'tvj-music-remove', attr: { 'aria-label': 'Remove this link' } }).addEventListener('click', () => this.removeLink(source, link));
-      });
-    }
-  }
-
-  /** Listens to the SoundCloud player in `frame` and reports what it plays (title, artist, cover, position), with
-   *  keys that drive it, to the plugin. The player plays on its own; this only listens and steers. */
-  followSoundCloud(frame) {
-    const w = soundCloudWidget(frame);
-    const E = SC_EVENTS;
-    this.register(() => w.destroy());
-    let sound = null, playing = false, time = 0;
-    const wantVolume = () => { const v = Number(this.plugin.settings.musicVolume); return Number.isFinite(v) ? Math.max(0, Math.min(1, v)) : 1; };
-    const report = () => {
-      if (!frame.isConnected) return;
-      if (!sound) { this.plugin.setNowPlaying(null); return; }
-      const cover = String(sound.artwork_url || (sound.user && sound.user.avatar_url) || '').replace('-large', '-t500x500');
-      this.plugin.nowStamp = Date.now();
-      this.plugin.setNowPlaying({ title: sound.title || 'SoundCloud', by: (sound.user && sound.user.username) || '', cover, link: sound.permalink_url || '', playing, time: Math.floor(time), duration: Math.floor((sound.duration || 0) / 1000) }, {
-        toggle: () => w.toggle(),
-        previous: () => { if (!this.plugin.advancePlaylist(-1)) w.prev(); },
-        next: () => lastInSet((last) => { if (this.plugin.advancePlaylist(1, last)) return; w.next(); }),
-        seek: (share) => w.seekTo(Math.round(share * (sound.duration || 0))),
-        volume: (share) => w.setVolume(Math.round(Math.max(0, Math.min(1, share)) * 100)),
-      });
-    };
-    const current = () => w.getCurrentSound((s) => { sound = s || null; report(); });
-    const lastInSet = (then) => w.getSounds((list) => w.getCurrentSoundIndex((i) => then(!Array.isArray(list) || list.length <= 1 || i >= list.length - 1)));
-    w.bind(E.READY, () => { w.setVolume(Math.round(wantVolume() * 100)); current(); });
-    w.bind(E.PLAY, () => { playing = true; current(); });
-    w.bind(E.PAUSE, () => { playing = false; report(); track(); });
-    w.bind(E.FINISH, () => { playing = false; report(); lastInSet((last) => this.plugin.advancePlaylist(1, last)); });
-    w.bind(E.SEEK, (e) => { time = (e.currentPosition || 0) / 1000; report(); });
-    let last = 0;
-    // the glow follows the song's beat map, by the widget's time
-    const track = () => { const link = sound && sound.permalink_url; if (link) beatTrack(link, beatClock(time, playing), () => this.plugin.songBytes(link)); };
-    w.bind(E.PLAY_PROGRESS, (e) => {
-      time = (e.currentPosition || 0) / 1000;
-      track();
-      if (Date.now() - last > 1000) { last = Date.now(); report(); }
-    });
-    this.register(() => { if (this.plugin.nowPlaying && this.plugin.nowPlaying.title === (sound && sound.title)) this.plugin.setNowPlaying(null); });
-  }
-
-
-  /** Paste a link: the sound of YouTube, SoundCloud and most other sites, played by the plugin itself (no ads, no
-   *  sign-in), with a queue, the heart and "+", lyrics, and the lobby's music card. */
-  renderLink(root) {
-    const plugin = this.plugin;
-    const bar = root.createDiv({ cls: 'tvj-options tvj-youtube-bar' });
-    const input = bar.createEl('input', { type: 'text', cls: 'tvj-prompt', attr: { placeholder: 'Paste a link: a song or a playlist (YouTube, SoundCloud…)', 'aria-label': 'Paste a link' } });
-    const take = (mode) => {
-      const v = input.value.trim();
-      if (!v) return;
-      if (!/^https?:\/\//i.test(v)) { notify('Paste a link that starts with http.'); return; }
-      input.value = '';
-      plugin.linkOpen(v, mode);
-    };
-    input.addEventListener('keydown', (e) => { if (e.key === 'Enter') take(e.shiftKey ? 'queue' : 'play'); });
-    musicBarButton(bar, 'Play', 'primary').addEventListener('click', () => take('play'));
-    musicBarButton(bar, '+ Queue', 'secondary').addEventListener('click', () => take('queue'));
-    if (!plugin.linkReady()) {
-      root.createEl('p', { cls: 'tvj-muted', text: 'This needs yt-dlp on this computer (see the plugin settings). On a phone, use the YouTube or SoundCloud tab.' });
-      return;
-    }
-    const card = root.createDiv({ cls: 'tvj-card tvj-player tvj-poster' });
-    const cover = card.createEl('img', { cls: 'tvj-player-cover', attr: { alt: '' } });
-    const info = card.createDiv({ cls: 'tvj-player-info' });
-    const title = info.createDiv({ cls: 'tvj-music-now-title' });
-    const artist = info.createDiv({ cls: 'tvj-muted' });
-    const line = info.createDiv({ cls: 'tvj-player-line', attr: { role: 'slider', 'aria-label': 'Position in the song', tabindex: '0' } });
-    const fill = line.createDiv({ cls: 'tvj-player-fill' });
-    const times = info.createDiv({ cls: 'tvj-player-times' });
-    const at = times.createSpan({ text: '0:00' });
-    const total = times.createSpan({ text: '0:00' });
-    const keys = info.createDiv({ cls: 'tvj-options tvj-music-keys' });
-    const previous = keys.createEl('button', { text: 'Previous' });
-    const toggle = keys.createEl('button', { text: 'Play', cls: 'mod-cta' });
-    const next = keys.createEl('button', { text: 'Next' });
-    dressPlayer(card, cover, info, previous, toggle, next);
-    // with nothing loaded: a way to start in one click, the radio's moods
-    const starts = root.createDiv({ cls: 'tvj-music-starts' });
-    starts.createDiv({ cls: 'tvj-section-title', text: 'Start with radio' });
-    const moods = starts.createDiv({ cls: 'tvj-options' });
-    for (const t of RADIO_TAGS) {
-      (isLiquid() ? vkPick(moods, t.charAt(0).toUpperCase() + t.slice(1), null) : moods.createEl('button', { cls: 'tvj-chip', text: t.charAt(0).toUpperCase() + t.slice(1) })).addEventListener('click', async () => {
-        plugin.settings.radioTag = t;
-        await plugin.saveData(plugin.settings);
-        smoothly(() => this.pickSource('radio'), 'tab');
-      });
-    }
-    const repeatKey = keys.createEl('button', { cls: 'tvj-music-save', attr: { 'aria-label': 'Repeat' } });
-    const shuffleKey = keys.createEl('button', { cls: 'tvj-music-save', attr: { 'aria-label': 'Shuffle what is next' } });
-    setIcon(shuffleKey, 'shuffle');
     const showRepeat = () => {
-      const mode = plugin.settings.linkRepeat || 'off';
+      const mode = settings.linkRepeat || 'off';
       setIcon(repeatKey, mode === 'one' ? 'repeat-1' : 'repeat');
       repeatKey.classList.toggle('is-on', mode !== 'off');
       repeatKey.setAttribute('aria-label', tx(mode === 'one' ? 'Repeat this song' : mode === 'all' ? 'Repeat the queue' : 'Repeat'));
@@ -1027,9 +516,9 @@ class MusicView extends ItemView {
     showRepeat();
     repeatKey.addEventListener('click', async () => {
       const order = ['off', 'all', 'one'];
-      plugin.settings.linkRepeat = order[(order.indexOf(plugin.settings.linkRepeat || 'off') + 1) % order.length];
+      settings.linkRepeat = order[(order.indexOf(settings.linkRepeat || 'off') + 1) % order.length];
       showRepeat();
-      await plugin.saveData(plugin.settings);
+      await plugin.saveData(settings);
     });
     shuffleKey.addEventListener('click', () => {
       const q = plugin.linkState();
@@ -1039,73 +528,264 @@ class MusicView extends ItemView {
       plugin.saveLinkQueue();
       plugin.refreshLinkViews();
     });
-    plugin.mountSaveButtons(keys, this, 'tvj-music-save');
-    plugin.mountLyrics(info, this, true);
-    const queueBox = root.createDiv({ cls: 'tvj-player-queue' });
-    root.createEl('p', { cls: 'tvj-muted', text: 'The sound comes straight from the link, read on this computer by yt-dlp: no ads and no sign-in. A playlist link is opened into its songs.' });
 
-    const clock = (seconds) => { const t = Math.max(0, Math.floor(seconds || 0)); const m = Math.floor(t / 60); return `${m}:${String(t % 60).padStart(2, '0')}`; };
-    const mine = () => { const q = plugin.linkState(); const item = q.items[q.index]; const now = plugin.nowPlaying; return item && now && now.link === item.link ? now : null; };
-    toggle.addEventListener('click', () => { if (mine() && plugin.musicControls.toggle) plugin.musicControls.toggle(); else plugin.linkPlayAt(plugin.linkState().index); });
-    previous.addEventListener('click', () => { if (mine() && plugin.musicControls.previous) plugin.musicControls.previous(); else plugin.linkStep(-1); });
-    next.addEventListener('click', () => plugin.linkStep(1));
-    line.addEventListener('pointerdown', (e) => {
-      const now = mine();
-      if (!now || !plugin.musicControls.seek) return;
-      const box = line.getBoundingClientRect();
-      plugin.musicControls.seek(Math.max(0, Math.min(1, (e.clientX - box.left) / box.width)));
+    play.addEventListener('click', () => plugin.toggleMusic());
+    previous.addEventListener('click', () => plugin.stepMusic(-1));
+    next.addEventListener('click', () => plugin.stepMusic(1));
+    resume.addEventListener('click', () => plugin.toggleMusic());
+
+    // the position: press or drag along the line (the song jumps when the pointer is let go); arrows move 5 seconds
+    const seekable = () => { const n = plugin.nowPlaying, c = plugin.musicControls || {}; return n && n.duration > 0 && Number.isFinite(n.duration) && c.seek ? { n, c } : null; };
+    const left = (d, t) => `-${musicClock(Math.max(0, d - t))}`;
+    let drag = -1;
+    const shareAt = (e) => { const box = scrub.getBoundingClientRect(); return Math.max(0, Math.min(1, (e.clientX - box.left) / (box.width || 1))); };
+    const hold = (e) => { const s = seekable(); if (!s) return; drag = shareAt(e); fillTo(fill, drag); at.setText(musicClock(drag * s.n.duration)); total.setText(left(s.n.duration, drag * s.n.duration)); };
+    scrub.addEventListener('pointerdown', (e) => { if (!seekable()) return; try { scrub.setPointerCapture(e.pointerId); } catch (err) { /* the drag still works over the line */ } hold(e); e.preventDefault(); });
+    scrub.addEventListener('pointermove', (e) => { if (drag >= 0) hold(e); });
+    scrub.addEventListener('pointerup', () => { if (drag < 0) return; const s = seekable(), share = drag; drag = -1; if (s) s.c.seek(share); });
+    scrub.addEventListener('pointercancel', () => { drag = -1; });
+    scrub.addEventListener('keydown', (e) => {
+      const s = seekable();
+      if (!s || !['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(e.key)) return;
+      const d = s.n.duration;
+      const to = e.key === 'Home' ? 0 : e.key === 'End' ? Math.max(0, d - 1) : Math.max(0, Math.min(d, (s.n.time || 0) + (e.key === 'ArrowRight' ? 5 : -5)));
+      fillTo(fill, to / d);
+      at.setText(musicClock(to));
+      total.setText(left(d, to));
+      s.c.seek(to / d);
+      e.preventDefault();
     });
-    let queueShown = '';
+
+    let songKey = '';
     const paint = () => {
-      if (!card.isConnected) return;
-      const q = plugin.linkState();
-      const item = q.items[q.index];
-      const now = mine();
-      // nothing loaded: a quiet note where the cover goes, a plain "Nothing playing", and the keys dimmed
-      const empty = !item && !plugin.linkLoading;
-      card.toggleClass('is-empty', empty);
-      starts.toggleClass('is-hidden', !empty);
-      const src = (item && item.cover) || (empty || !item ? NOTE_COVER : '');
-      if (src) { if (cover.getAttribute('src') !== src) cover.setAttribute('src', src); } else cover.removeAttribute('src');
-      title.setText(plugin.linkLoading ? tx('Loading…') : item ? item.title || item.link : tx('Nothing playing'));
-      artist.setText(item ? item.by || '' : tx('Paste a YouTube or SoundCloud link above, or pick a source.'));
-      const known = now && now.duration > 0;
-      fillTo(fill, known ? now.time / now.duration : 0);
-      at.setText(clock(now ? now.time : 0));
-      total.setText(known ? clock(now.duration) : '0:00');
-      playIcon(toggle, !!(now && now.playing));
-      // the queue is drawn again only when it changed
-      const sign = `${q.index}|${q.items.map((x) => `${x.link}${x.title}`).join('|')}`;
-      if (sign === queueShown) return;
-      queueShown = sign;
-      queueBox.empty();
-      if (q.items.length < 2) return;
-      const head = queueBox.createDiv({ cls: 'tvj-player-head' });
-      head.createDiv({ cls: 'tvj-card-title', text: `${tx('Queue')} · ${q.items.length}` });
-      musicBarButton(head, 'Clear', 'quiet').addEventListener('click', () => { q.items = item ? [item] : []; q.index = 0; plugin.saveLinkQueue(); paint(); });
-      const list = queueBox.createDiv({ cls: 'tvj-music-list' });
-      q.items.forEach((x, i) => {
-        const row = list.createDiv({ cls: `tvj-music-row ${i === q.index ? 'is-playing' : ''}` });
-        const b = row.createEl('button', { cls: 'tvj-music-track', attr: { 'aria-label': `Play ${x.title || x.link}` } });
-        const thumb = b.createSpan({ cls: 'tvj-player-thumb tvj-playlist-thumb' });
-        if (x.cover) thumb.createEl('img', { attr: { src: x.cover, alt: '', loading: 'lazy' } });
-        const words = b.createSpan({ cls: 'tvj-player-words' });
-        words.createSpan({ cls: 'tvj-music-name', text: x.title || x.link.replace(/^https?:\/\/(www\.|m\.)?/, '') });
-        words.createSpan({ cls: 'tvj-music-n', text: [x.by, isCollectionLink(x.link) ? tx('Playlist') : '', x.duration ? clock(x.duration) : ''].filter(Boolean).join(' · ') });
-        b.addEventListener('click', () => plugin.linkPlayAt(i));
-        if (i !== q.index) row.createEl('button', { text: '×', cls: 'tvj-music-remove', attr: { 'aria-label': 'Remove from the queue' } }).addEventListener('click', () => {
-          q.items.splice(i, 1);
-          if (i < q.index) q.index--;
-          plugin.saveLinkQueue();
-          paint();
-        });
-      });
+      if (!now.isConnected) { plugin.nowListeners.delete(paint); return; }
+      const n = plugin.nowPlaying, c = plugin.musicControls || {};
+      const loading = !!plugin.linkLoading;
+      const last = settings.musicLast;
+      now.toggleClass('is-empty', !n);
+      const art = (n && n.cover) || NOTE_COVER;
+      if (cover.getAttribute('src') !== art) cover.setAttribute('src', art);
+      if (this.backCover && this.backCover.getAttribute('src') !== art) this.backCover.setAttribute('src', art);
+      this.setBackdrop(n && n.cover ? n.cover : '');
+      const name = loading ? tx('Loading…') : n ? n.title || '' : tx('Nothing playing');
+      if (title.textContent !== name) title.setText(name);
+      const by = n ? n.by || '' : last ? '' : tx('Paste a YouTube or SoundCloud link below, or pick a source.');
+      if (artist.textContent !== by) artist.setText(by);
+      const known = !!(n && n.duration > 0 && Number.isFinite(n.duration));
+      scrub.toggleClass('is-off', !known);
+      scrub.setAttribute('aria-disabled', String(!known));
+      times.toggleClass('is-hidden', !!(n && n.live));
+      if (drag < 0) {
+        fillTo(fill, known ? n.time / n.duration : 0);
+        at.setText(musicClock(n ? n.time : 0));
+        total.setText(known ? left(n.duration, n.time) : '-0:00');
+      }
+      scrub.setAttribute('aria-valuemax', String(known ? Math.floor(n.duration) : 0));
+      scrub.setAttribute('aria-valuenow', String(known ? Math.floor(n.time || 0) : 0));
+      scrub.setAttribute('aria-valuetext', known ? `${musicClock(n.time)} / ${musicClock(n.duration)}` : '');
+      const playing = !!(n && n.playing);
+      if (play.dataset.icon !== (playing ? 'pause' : 'play')) {
+        play.dataset.icon = playing ? 'pause' : 'play';
+        play.empty();
+        setIcon(play, play.dataset.icon);
+        play.setAttribute('aria-label', tx(playing ? 'Pause' : 'Play'));
+      }
+      previous.disabled = !c.previous;
+      next.disabled = !c.next;
+      resume.toggleClass('is-hidden', !!n || !last);
+      if (!n && last) resume.setText(`${tx('Resume')} ${last.title || ''}`.trim());
+      // repeat and shuffle belong to the link player's queue: out of sight (their place kept) for the others
+      repeatKey.toggleClass('is-off', !(n && n.source === 'link'));
+      shuffleKey.toggleClass('is-off', !(n && n.source === 'link'));
+      const key = n ? `${n.title}|${n.by}` : '';
+      if (key !== songKey) { songKey = key; this.lyricsAsked = false; this.showPanel(); } // a new song: lyrics give way again if it has none
+      more.setAttribute('aria-expanded', 'false');
     };
-    this.paintLink = paint;
+    this.paintNow = paint;
     plugin.nowListeners = plugin.nowListeners || new Set();
     plugin.nowListeners.add(paint);
     this.register(() => plugin.nowListeners.delete(paint));
     paint();
+  }
+
+  /** The loudness: a small glass pill at the top right of the screen, like Apple Music's. */
+  mountVolume(parent) {
+    const plugin = this.plugin, settings = plugin.settings;
+    const loud = parent.createDiv({ cls: 'vm-volpill' });
+    const icon = loud.createSpan({ cls: 'vm-loud-icon' });
+    const volume = loud.createEl('input', { cls: 'vm-volume', attr: { type: 'range', min: '0', max: '1', step: '0.01', 'aria-label': tx('Volume') } });
+    setIcon(loud.createSpan({ cls: 'vm-loud-icon' }), 'volume-2'); // the louder end, as in Apple Music
+    let shownIcon = '';
+    const showVolume = (v) => {
+      volume.value = String(v);
+      volume.style.setProperty('--v', String(v));
+      const name = v <= 0 ? 'volume-x' : 'volume-1';
+      if (name !== shownIcon) { shownIcon = name; icon.empty(); setIcon(icon, name); }
+    };
+    const volumeNow = () => { const v = Number(settings.musicVolume); return Number.isFinite(v) ? Math.max(0, Math.min(1, v)) : 1; };
+    volume.addEventListener('input', () => { showVolume(Number(volume.value)); plugin.setMusicVolume(Number(volume.value)); }); // the fill follows the handle even while the slider keeps focus
+    plugin.watchMusicVolume(this, (v) => { if (volume.isConnected) showVolume(v); });
+    showVolume(volumeNow());
+  }
+
+  // ---- the right half: lyrics or the library, switched by a pill ----
+  /** Shows the lyrics or the library in the right half (a full panel over the player on a narrow window), and lights the pill. */
+  showPanel() {
+    if (!this.screen || !this.lyr || !this.libEl) return;
+    const mode = musicPanelMode(this.plugin.settings.musicPanel || 'lyrics', this.lyr.state(), this.lyricsAsked);
+    this.mode = mode;
+    this.lyr.box.toggleClass('is-hidden', mode !== 'lyrics');
+    this.libEl.toggleClass('is-hidden', mode !== 'library');
+    this.screen.toggleClass('is-open', !!this.panelOpen);
+    this.screen.setAttribute('data-mode', mode);
+    const state = this.lyr.state();
+    if (this.pill) {
+      this.pill.lyrics.setAttribute('aria-pressed', String(mode === 'lyrics'));
+      this.pill.lyrics.toggleClass('is-dim', state === 'none' || state === 'idle');
+      this.pill.library.setAttribute('aria-pressed', String(mode === 'library'));
+    }
+  }
+  /** The pill's choice, remembered. On a narrow window the same press opens the panel, or closes it when it is the one open. */
+  async choosePanel(choice) {
+    const narrow = window.matchMedia('(max-width: 899px)').matches;
+    const same = this.mode === choice && this.panelOpen;
+    this.plugin.settings.musicPanel = choice;
+    this.lyricsAsked = choice === 'lyrics';
+    this.panelOpen = narrow ? !same : false;
+    this.showPanel();
+    await this.plugin.saveData(this.plugin.settings);
+  }
+  mountPill(parent) {
+    const pill = parent.createDiv({ cls: 'vm-pill', attr: { role: 'group', 'aria-label': tx('Right side') } });
+    const btn = (icon, label, run) => { const b = pill.createEl('button', { cls: 'vm-pill-key', attr: { 'aria-label': tx(label), 'aria-pressed': 'false' } }); setIcon(b, icon); b.addEventListener('click', run); return b; };
+    this.pill = {
+      lyrics: btn('message-square-quote', 'Lyrics', () => this.choosePanel('lyrics')),
+      library: btn('list', 'Up next and library', () => this.choosePanel('library')),
+      search: btn('search', 'Search', async () => {
+        await this.choosePanel('library');
+        this.panelOpen = true;
+        this.showPanel();
+        if (this.libInput) this.libInput.focus();
+        else { this.focusInput = true; this.plugin.settings.musicSource = this.plugin.linkReady() ? 'youtube' : 'link'; await this.plugin.saveData(this.plugin.settings); this.render(); } // this source has no input: one with an input is picked
+      }),
+    };
+    this.pill.search.removeAttribute('aria-pressed');
+  }
+
+  // ---- playlists, drawn on the screen: tap a name to see its songs, the round key plays it ----
+  paintPlaylists() {
+    const host = this.listsHost, plugin = this.plugin;
+    host.empty();
+    musicHead(host, tx('Playlists'), [[tx('Manage'), () => new PlaylistsModal(this.app, plugin).open()]]);
+    const list = host.createDiv({ cls: 'vm-list' });
+    const run = plugin.playlistRun;
+    for (const p of plugin.playlists()) {
+      const name = p.id === FAV_ID ? tx('Favorites') : p.name;
+      const open = this.openLists.has(p.id);
+      const row = list.createDiv({ cls: `vm-row vm-pl${open ? ' is-open' : ''}${run && run.id === p.id ? ' is-playing' : ''}` });
+      const main = row.createEl('button', { cls: 'vm-row-main', attr: { 'aria-expanded': String(open), 'aria-label': name } });
+      setIcon(main.createSpan({ cls: 'vm-row-chev' }), 'chevron-right');
+      main.createSpan({ cls: 'vm-row-words' }).createSpan({ cls: 'vm-row-name', text: name });
+      main.createSpan({ cls: 'vm-row-count vm-mono', text: String(p.items.length) });
+      main.addEventListener('click', () => { if (open) this.openLists.delete(p.id); else this.openLists.add(p.id); this.paintPlaylists(); });
+      if (!p.items.length) row.createSpan({ cls: 'vm-row-empty vm-mono', text: tx('Empty') }); // nothing to play: no button that does nothing
+      else {
+        const go = row.createEl('button', { cls: 'vm-row-act', attr: { 'aria-label': `${tx('Play')} ${name}` } });
+        setIcon(go, 'play');
+        go.addEventListener('click', () => plugin.playMusicItem(p.items[0], { id: p.id, index: 0 }));
+      }
+      if (!open) continue;
+      const songs = list.createDiv({ cls: 'vm-sub' });
+      if (!p.items.length) songs.createEl('p', { cls: 'vm-note', text: tx(p.id === FAV_ID ? 'Press the heart while a song plays to keep it here.' : 'Add songs from Manage.') });
+      p.items.forEach((item, i) => {
+        const source = musicSourceOf(item.link);
+        musicRow(songs, { name: item.title || item.link, sub: [item.by, source ? source.name : ''].filter(Boolean).join(' · '), thumb: item.cover, on: !!(run && run.id === p.id && run.index === i), play: () => plugin.playMusicItem(item, { id: p.id, index: i }) });
+      });
+    }
+    const add = list.createEl('button', { cls: 'vm-row vm-row-new' });
+    setIcon(add.createSpan({ cls: 'vm-row-chev' }), 'plus');
+    add.createSpan({ cls: 'vm-row-name', text: tx('New playlist') });
+    add.addEventListener('click', () => new TextPromptModal(this.app, 'Playlist name', '', async (n) => { const p = await plugin.createPlaylist(n); if (p) { this.openLists.add(p.id); } }).open());
+  }
+
+  // ---- the screen ----
+  /** The one input under the sources: Enter plays, Shift+Enter adds to the queue. Each source sets `io.submit(toQueue)`. */
+  mountInput(col, placeholder, queue) {
+    const bar = col.createDiv({ cls: 'vm-input-bar' });
+    const input = bar.createEl('input', { type: 'text', cls: 'vm-input', attr: { placeholder: tx(placeholder), 'aria-label': tx(placeholder), enterkeyhint: 'go' } });
+    const io = { input, submit: null };
+    const run = (toQueue) => { if (io.submit) io.submit(toQueue); };
+    input.addEventListener('keydown', (e) => { if (e.key === 'Enter') run(e.shiftKey); });
+    bar.createEl('button', { cls: 'vm-go', text: tx('Play') }).addEventListener('click', () => run(false));
+    if (queue) {
+      bar.createEl('button', { cls: 'vm-go vm-go--quiet', text: `+ ${tx('Queue')}` }).addEventListener('click', () => run(true));
+      col.createDiv({ cls: 'vm-hint vm-mono', text: tx('Enter plays, Shift+Enter adds to the queue') });
+    }
+    return io;
+  }
+
+  render() {
+    const root = this.contentEl, plugin = this.plugin, settings = plugin.settings;
+    const source = MUSIC_SOURCES.find((x) => x.key === settings.musicSource) || MUSIC_SOURCES[0];
+    const y = root.scrollTop;
+    // a YouTube or SoundCloud page goes with the screen drawn again: the song moves on to the link player first
+    if ((this.shownKey === 'youtube' || this.shownKey === 'soundcloud') && this.shownKey !== source.key) plugin.handOffMusic();
+    if (source.key !== 'youtube') this.forceWeb = false; // "Show video" ends when another tab is picked
+    window.clearInterval(this.ytTimer);
+    this.ytControl = null; this.ytShow = null; this.ytShown = null; this.paintLink = null; this.driver = null; this.site = null;
+    root.empty();
+    root.addClass('tvj-dashboard');
+    root.addClass('tvj-music');
+    root.addClass('vm-music');
+    const bg = root.createDiv({ cls: 'vm-bg', attr: { 'aria-hidden': 'true' } });
+    this.bg = { layers: [bg.createEl('img', { attr: { alt: '' } }), bg.createEl('img', { attr: { alt: '' } })], on: false, art: null };
+    const head = root.createDiv({ cls: 'tvj-head' });
+    plugin.renderNav(head, MUSIC_VIEW_TYPE);
+    const screen = this.screen = root.createDiv({ cls: 'vm-screen' });
+    this.lyr = null; this.libEl = null; this.pill = null; this.backCover = null;
+    this.mountVolume(screen);
+    const player = screen.createDiv({ cls: 'vm-player' });
+    const panel = screen.createDiv({ cls: 'vm-panel' });
+    const back = panel.createEl('button', { cls: 'vm-back', attr: { 'aria-label': tx('Back to the player') } });
+    this.backCover = back.createEl('img', { attr: { alt: '', src: NOTE_COVER } });
+    back.addEventListener('click', () => { this.panelOpen = false; this.showPanel(); });
+    this.lyr = plugin.mountMusicLyrics(panel, this, () => this.showPanel());
+    const col = this.libEl = panel.createDiv({ cls: 'vm-lib' });
+    this.mountNow(player);
+    this.mountPill(screen);
+    // ad-free by default: with yt-dlp the YouTube and SoundCloud tabs play in the link player (no web page, so no ads);
+    // YouTube's own page is only used without yt-dlp, or for "Show video"
+    const linked = plugin.linkReady() && (source.key === 'youtube' || source.key === 'soundcloud') && !this.forceWeb;
+
+    // where music comes from: a row of words, the one in use underlined (it scrolls sideways on a phone)
+    const tabs = col.createDiv({ cls: 'vm-sources', attr: { role: 'tablist', 'aria-label': tx('Music source') } });
+    for (const s of MUSIC_SOURCES) {
+      const on = s.key === source.key;
+      const b = tabs.createEl('button', { cls: `vm-source vm-mono${on ? ' is-on' : ''}`, text: tx(s.name), attr: { role: 'tab', 'aria-selected': String(on) } });
+      b.addEventListener('click', () => { if (!on) smoothly(() => this.pickSource(s.key), 'tab'); });
+    }
+    const links = ((settings.musicLinks || {})[source.key] || []).filter((link) => !source.owns || source.owns.test(link));
+    this.shownKey = linked ? '' : source.key;
+    const wantsInput = source.key === 'link' || source.key === 'youtube' || source.key === 'soundcloud';
+    const searchable = source.key === 'youtube' && (linked || canBrowse());
+    const io = wantsInput ? this.mountInput(col, source.key === 'link' ? 'Paste a link: a song or a playlist (YouTube, SoundCloud…)' : searchable ? 'Paste a YouTube link, or type to search' : source.hint, source.key === 'link' || searchable || linked) : null;
+    const body = col.createDiv({ cls: 'vm-body' });
+    this.listsHost = col.createDiv({ cls: 'vm-section vm-lists' });
+    const upNext = col.createDiv({ cls: 'vm-section vm-upnext' });
+    this.paintPlaylists();
+
+    if (source.key === 'link' || linked) this.renderLink(body, upNext, io, linked ? source.key : 'link');
+    else if (source.key === 'radio') this.renderRadio(body);
+    else if (source.key === 'files') this.renderFiles(body);
+    else if (source.key === 'soundcloud') this.renderSoundCloud(body, source, links, io);
+    else if (canBrowse() && source.key === 'youtube') this.renderYouTubePlayer(body, upNext, source, links, io);
+    else this.renderEmbed(body, source, links, io);
+    if (canBrowse() && !plugin.linkReady() && (source.key === 'youtube' || source.key === 'soundcloud')) body.createEl('p', { cls: 'vm-note', text: tx('For music without ads, set the yt-dlp path in the plugin settings.') });
+    this.libInput = io ? io.input : null;
+    this.showPanel();
+    this.markPlaying();
+    if (this.focusInput) { this.focusInput = false; if (this.libInput) this.libInput.focus(); }
+    if (y) root.scrollTop = y;
   }
 
   async pickSource(key) {
@@ -1114,7 +794,28 @@ class MusicView extends ItemView {
     this.render();
   }
 
+  /** "Show video": YouTube's own page (with its ads) takes over from the ad-free link player, from this song. */
+  async showVideo() {
+    const plugin = this.plugin, now = plugin.nowPlaying;
+    const source = MUSIC_SOURCES.find((x) => x.key === 'youtube');
+    if (!now || !now.link) return;
+    this.forceWeb = true;
+    plugin.settings.musicSource = 'youtube';
+    plugin.settings.musicLinks = { ...(plugin.settings.musicLinks || {}), youtube: [now.link, ...(((plugin.settings.musicLinks || {}).youtube) || []).filter((x) => x !== now.link)].slice(0, 12) };
+    this.autoplayOnce = true;
+    await plugin.saveData(plugin.settings);
+    this.render();
+  }
+  /** Back from the video: the song goes on ad-free in the link player, at the same second. */
+  hideVideo() {
+    this.forceWeb = false;
+    this.plugin.handOffMusic();
+    this.render();
+  }
+
   async openLink(source, link) {
+    // with yt-dlp a link plays ad-free in the link player, not in the service's own page (unless the video is shown)
+    if (this.plugin.linkReady() && !this.forceWeb && (source.key === 'youtube' || source.key === 'soundcloud' || musicSourceOf(link))) { this.plugin.linkOpen(link, 'play'); return; }
     // a link from another service opens under that service's tab
     const owner = MUSIC_SOURCES.find((x) => x.owns && x.owns.test(link));
     if (owner && owner !== source) {
@@ -1144,76 +845,505 @@ class MusicView extends ItemView {
     this.render();
   }
 
-  render() {
-    const root = this.contentEl;
-    root.empty();
-    root.addClass('tvj-dashboard');
-    root.addClass('tvj-music');
-    const head = root.createDiv({ cls: 'tvj-head' });
-    this.plugin.renderNav(head, MUSIC_VIEW_TYPE);
-    const settings = this.plugin.settings;
-    const source = MUSIC_SOURCES.find((x) => x.key === settings.musicSource) || MUSIC_SOURCES[0];
+  /** The links used before under a service, as rows (the first one is what is on screen). */
+  linkShelf(body, source, links) {
+    if (links.length < 2) return;
+    musicHead(body, tx('Your links'));
+    const list = body.createDiv({ cls: 'vm-list' });
+    links.slice(1).forEach((link) => musicRow(list, {
+      name: link.replace(/^https?:\/\/(www\.|m\.)?(soundcloud\.com\/)?/, '').slice(0, 80), aria: link,
+      play: () => this.openLink(source, link),
+      actions: [{ icon: 'x', label: tx('Remove this link'), run: () => this.removeLink(source, link) }],
+    }));
+  }
 
-    const tabs = root.createDiv({ cls: 'vk-tabbar' });
-    vkTabs(tabs, MUSIC_SOURCES.map((x) => [x.key, x.name]), source.key, (key) => smoothly(() => this.pickSource(key), 'tab'));
-    vkButton(tabs, tx('Playlists'), () => new PlaylistsModal(this.app, this.plugin).open(), { kind: 'secondary', icon: 'list-music', aria: 'Your playlists' });
-
-    // the radio or one of your files keeps playing whichever tab is shown: its player sits above the tab
-    if (this.audio && this.audio.parentElement) this.audio.remove();
-    this.showPlayer(root);
-    // the YouTube driver only steers while YouTube is the tab on screen (see openLink)
-    this.shownKey = source.key;
-    if (source.key !== 'youtube') this.driver = null;
-    if (source.key === 'link') { this.site = null; window.clearInterval(this.ytTimer); this.renderLink(root); return; }
-    if (source.key === 'radio') { this.site = null; window.clearInterval(this.ytTimer); this.renderRadio(root); return; }
-    if (source.key === 'files') { this.site = null; window.clearInterval(this.ytTimer); this.renderFiles(root); return; }
-    const links = ((settings.musicLinks || {})[source.key] || []).filter((link) => source.owns.test(link));
-    this.site = null;
-    window.clearInterval(this.ytTimer);
-    if (source.key === 'soundcloud') { this.renderSoundCloud(root, source, links); return; }
-    if (canBrowse() && source.key === 'youtube') { this.renderYouTubePlayer(root, source, links); return; }
-    if (canBrowse()) {
-      // desktop: the service's whole website in the pane, signed in once and remembered (its own session, apart
-      // from your browser). A pasted link opens inside it.
-      const bar = root.createDiv({ cls: 'tvj-options tvj-youtube-bar' });
-      const input = bar.createEl('input', { type: 'text', cls: 'tvj-prompt', attr: { placeholder: source.hint, 'aria-label': source.hint } });
-      const go = () => { if (input.value.trim()) { this.openLink(source, input.value.trim()); input.value = ''; } };
-      input.addEventListener('keydown', (e) => { if (e.key === 'Enter') go(); });
-      bar.createEl('button', { text: 'Open', cls: 'mod-cta' }).addEventListener('click', go);
-      bar.createEl('button', { text: 'Home' }).addEventListener('click', () => { if (this.site) this.site.setAttribute('src', source.home); });
-      const stage = root.createDiv({ cls: 'tvj-music-site' });
-      const site = document.createElement('webview');
-      site.setAttribute('src', links[0] || source.home);
-      site.setAttribute('partition', 'persist:tvj-music');
-      site.setAttribute('useragent', navigator.userAgent.replace(/\s?(obsidian|Electron)\/[\d.]+/gi, ''));
-      stage.appendChild(site);
-      this.site = site;
-      this.siteKey = source.key;
-      root.createEl('p', { cls: 'tvj-muted', text: 'Sign in once inside the page with your email and password; it stays signed in here. The "Continue with Google / Facebook / Apple" buttons need a pop-up window, which Obsidian does not allow.' });
-      return;
-    }
-    // elsewhere (mobile, the web): the service's small player, from a pasted link; the links you used stay below
-    const bar = root.createDiv({ cls: 'tvj-options tvj-youtube-bar' });
-    const input = bar.createEl('input', { type: 'text', cls: 'tvj-prompt', attr: { placeholder: source.hint, 'aria-label': source.hint } });
-    const go = () => { if (input.value.trim()) this.openLink(source, input.value.trim()); };
-    input.addEventListener('keydown', (e) => { if (e.key === 'Enter') go(); });
-    musicBarButton(bar, 'Play', 'primary').addEventListener('click', go);
-    if (!links.length) {
-      root.createEl('p', { cls: 'tvj-muted', text: source.hint });
-      return;
-    }
-    const stage = root.createDiv({ cls: `tvj-music-stage is-${source.key}` });
-    stage.createEl('iframe', { attr: { src: source.embed(links[0]), allow: 'autoplay; encrypted-media; clipboard-write; fullscreen; picture-in-picture', referrerpolicy: 'strict-origin-when-cross-origin', title: source.name, loading: 'lazy' } });
-    if (links.length > 1) {
-      root.createDiv({ cls: 'tvj-card-title tvj-youtube-label', text: 'Your links' });
-      const shelf = root.createDiv({ cls: 'tvj-music-list' });
-      links.slice(1).forEach((link) => {
-        const row = shelf.createDiv({ cls: 'tvj-music-row' });
-        const b = row.createEl('button', { cls: 'tvj-music-track' });
-        b.createSpan({ cls: 'tvj-music-name', text: link.replace(/^https?:\/\/(www\.)?/, '').slice(0, 80) });
-        b.addEventListener('click', () => this.openLink(source, link));
-        row.createEl('button', { text: '×', cls: 'tvj-music-remove', attr: { 'aria-label': 'Remove this link' } }).addEventListener('click', () => this.removeLink(source, link));
+  // ---- Paste a link: the sound of the link, played by the plugin itself ----
+  /** `mode`: 'link' (the Paste link tab), or 'youtube' / 'soundcloud' (those tabs, played here when yt-dlp is ready:
+   *  a link plays ad-free; on the YouTube tab, words are searched with yt-dlp). */
+  renderLink(body, upNext, io, mode = 'link') {
+    const plugin = this.plugin;
+    const resultsBox = mode === 'youtube' ? body.createDiv({ cls: 'vm-results' }) : null;
+    let searching = 0;
+    const search = async (words) => {
+      const turn = ++searching;
+      resultsBox.empty();
+      resultsBox.createEl('p', { cls: 'vm-note', text: tx('Searching YouTube…') });
+      const found = (await plugin.streamInfo(`ytsearch15:${words}`)).items;
+      if (turn !== searching || !resultsBox.isConnected) return;
+      resultsBox.empty();
+      if (!found.length) { resultsBox.createEl('p', { cls: 'vm-note', text: tx('Nothing found.') }); return; }
+      musicHead(resultsBox, tx('Results'), [[tx('Close'), () => { searching++; resultsBox.empty(); }]]);
+      const list = resultsBox.createDiv({ cls: 'vm-list' });
+      for (const item of found) musicRow(list, {
+        name: item.title || item.link, sub: [item.by, item.duration ? musicClock(item.duration) : ''].filter(Boolean).join(' · '), thumb: item.cover,
+        play: () => { plugin.linkOpen(item.link, 'play'); },
+        actions: [{ text: '+', label: tx('Add to the queue'), run: () => plugin.linkOpen(item.link, 'queue') }],
       });
+    };
+    io.submit = (toQueue) => {
+      const v = io.input.value.trim();
+      if (!v) return;
+      if (!/^https?:\/\//i.test(v)) {
+        if (mode === 'youtube') { io.input.value = ''; search(v); return; }
+        notify('Paste a link that starts with http.');
+        return;
+      }
+      io.input.value = '';
+      if (resultsBox) { searching++; resultsBox.empty(); }
+      plugin.linkOpen(v, toQueue ? 'queue' : 'play');
+    };
+    if (!plugin.linkReady()) {
+      body.createEl('p', { cls: 'vm-note', text: tx('This needs yt-dlp on this computer (see the plugin settings). On a phone, use the YouTube or SoundCloud tab.') });
+      return;
+    }
+    // with nothing loaded: a way to start in one tap, the radio's moods
+    const starts = body.createDiv({ cls: `vm-starts${mode === 'link' ? '' : ' is-hidden'}` });
+    musicHead(starts, tx('Start with radio'));
+    const moods = starts.createDiv({ cls: 'vm-moods' });
+    for (const t of RADIO_TAGS) {
+      vkPick(moods, t.charAt(0).toUpperCase() + t.slice(1), null, { cls: 'vm-mood' }).addEventListener('click', async () => {
+        plugin.settings.radioTag = t;
+        await plugin.saveData(plugin.settings);
+        smoothly(() => this.pickSource('radio'), 'tab');
+      });
+    }
+    body.createEl('p', { cls: 'vm-note', text: tx('The sound comes straight from the link, read on this computer by yt-dlp: no ads and no sign-in. A playlist link is opened into its songs.') });
+    if (mode === 'soundcloud') body.createEl('p', { cls: 'vm-note', text: tx(MUSIC_SOURCES.find((x) => x.key === 'soundcloud').hint) });
+
+    let shown = '';
+    const paint = () => {
+      if (!upNext.isConnected) { plugin.nowListeners.delete(paint); return; }
+      const q = plugin.linkState();
+      const item = q.items[q.index];
+      starts.toggleClass('is-hidden', mode !== 'link' || !!item || !!plugin.linkLoading);
+      const sign = `${q.index}|${q.items.map((x) => `${x.link}${x.title}`).join('|')}`;
+      if (sign === shown) return;
+      shown = sign;
+      upNext.empty();
+      if (q.items.length < 2) return;
+      musicHead(upNext, `${tx('Up next')} · ${q.items.length}`, [[tx('Clear'), () => { q.items = item ? [item] : []; q.index = 0; plugin.saveLinkQueue(); paint(); }]]);
+      const list = upNext.createDiv({ cls: 'vm-list' });
+      q.items.forEach((x, i) => musicRow(list, {
+        name: x.title || x.link.replace(/^https?:\/\/(www\.|m\.)?/, ''),
+        sub: [x.by, isCollectionLink(x.link) ? tx('Playlist') : '', x.duration ? musicClock(x.duration) : ''].filter(Boolean).join(' · '),
+        thumb: x.cover, on: i === q.index, play: () => plugin.linkPlayAt(i),
+        actions: i === q.index ? [] : [{ icon: 'x', label: tx('Remove from the queue'), run: () => { q.items.splice(i, 1); if (i < q.index) q.index--; plugin.saveLinkQueue(); paint(); } }],
+      }));
+    };
+    this.paintLink = paint;
+    plugin.nowListeners = plugin.nowListeners || new Set();
+    plugin.nowListeners.add(paint);
+    this.register(() => plugin.nowListeners.delete(paint));
+    paint();
+  }
+
+  // ---- Radio ----
+  async loadStations(tag) {
+    const url = `${RADIO_API}?tag=${encodeURIComponent(tag)}&limit=40&order=clickcount&reverse=true&hidebroken=true&is_https=true`;
+    const rows = (await requestUrl({ url, headers: { 'User-Agent': 'Vision-Obsidian' } })).json;
+    const seen = new Set();
+    return (Array.isArray(rows) ? rows : [])
+      .filter((r) => r && r.name && /^https:\/\//.test(String(r.url_resolved || '')) && !seen.has(r.stationuuid) && seen.add(r.stationuuid))
+      .map((r) => ({ id: String(r.stationuuid), name: String(r.name).trim().slice(0, 80), url: String(r.url_resolved), country: String(r.countrycode || ''), bitrate: Number(r.bitrate) || 0 }));
+  }
+
+  async toggleSaved(station) {
+    const settings = this.plugin.settings;
+    const saved = settings.radioSaved || [];
+    settings.radioSaved = saved.some((x) => x.id === station.id) ? saved.filter((x) => x.id !== station.id) : [...saved, { id: station.id, name: station.name, url: station.url, country: station.country, bitrate: station.bitrate }].slice(-40);
+    await this.plugin.saveData(settings);
+    this.render();
+  }
+
+  renderRadio(body) {
+    const settings = this.plugin.settings;
+    const tag = RADIO_TAGS.includes(settings.radioTag) ? settings.radioTag : RADIO_TAGS[0];
+    const saved = settings.radioSaved || [];
+    const p = this.plugin.panePlaying;
+    const row = (list, station, from) => {
+      const kept = saved.some((x) => x.id === station.id);
+      musicRow(list, {
+        name: station.name, sub: [station.country, station.bitrate ? `${station.bitrate}k` : ''].filter(Boolean).join(' · '),
+        id: station.id, on: !!(p && p.id === station.id), play: () => this.playStation(station, from),
+        actions: [{ text: kept ? '★' : '☆', cls: kept ? 'is-on' : '', label: tx(kept ? 'Remove from your stations' : 'Keep this station'), run: () => this.toggleSaved(station) }],
+      });
+    };
+    if (saved.length) {
+      musicHead(body, tx('Your stations'));
+      const mine = body.createDiv({ cls: 'vm-list' });
+      saved.forEach((station) => row(mine, station, saved));
+    }
+    const moods = body.createDiv({ cls: 'vm-moods' });
+    for (const t of RADIO_TAGS) {
+      vkToggle(moods, t, t === tag, async () => { settings.radioTag = t; await this.plugin.saveData(settings); this.render(); }, { cls: 'vm-mood' });
+    }
+    const list = body.createDiv({ cls: 'vm-list' });
+    const note = body.createEl('p', { cls: 'vm-note', text: tx('Loading stations…') });
+    this.stations = this.stations || {};
+    const show = (stations) => {
+      if (!list.isConnected) return;
+      note.setText(tx(stations.length ? 'Stations come from Radio Browser, an open directory. Each station plays its own stream.' : 'No stations found for this style.'));
+      stations.forEach((station) => row(list, station, stations));
+      this.markPlaying();
+    };
+    if (this.stations[tag]) show(this.stations[tag]);
+    else this.loadStations(tag).then((stations) => { this.stations[tag] = stations; show(stations); }).catch(() => { if (note.isConnected) note.setText(tx('The station list could not be loaded. Check your connection.')); });
+  }
+
+  // ---- My music: the files in the Music folder of your journal ----
+  async addFiles(picked) {
+    await this.plugin.ensureFolder(this.folder());
+    let added = 0;
+    for (const file of picked) {
+      const ext = (file.name.split('.').pop() || '').toLowerCase();
+      if (!MUSIC_EXTS.includes(ext)) { notify(`Not a music file: ${file.name}`); continue; }
+      if (file.size > 60 * 1024 * 1024) { notify(`Too large (over 60 MB): ${file.name}`); continue; }
+      const base = safeName(file.name.replace(/\.[^.]+$/, '')) || 'Track';
+      let path = normalizePath(`${this.folder()}/${base}.${ext}`);
+      for (let n = 2; this.app.vault.getAbstractFileByPath(path); n++) path = normalizePath(`${this.folder()}/${base} ${n}.${ext}`);
+      await this.app.vault.createBinary(path, await file.arrayBuffer());
+      added++;
+    }
+    if (added) this.render();
+  }
+
+  renderFiles(body) {
+    const plugin = this.plugin;
+    const list = this.files();
+    const input = body.createEl('input', { attr: { type: 'file', accept: 'audio/*,.mp3,.m4a,.aac,.wav,.ogg,.flac,.opus', multiple: 'true', hidden: 'true' } });
+    input.addEventListener('change', () => { if (input.files && input.files.length) this.addFiles([...input.files]); });
+    musicHead(body, `${tx('My music')}${list.length ? ` · ${list.length}` : ''}`, [[tx('Add music'), () => input.click()]]);
+    if (!list.length) {
+      body.createEl('p', { cls: 'vm-note', text: tx('Add your own music files to build a playlist. They are kept in the Music folder of your journal.') });
+      return;
+    }
+    const tracks = body.createDiv({ cls: 'vm-list' });
+    const p = plugin.panePlaying;
+    list.forEach((file, i) => musicRow(tracks, {
+      name: file.basename, number: String(i + 1).padStart(2, '0'), id: file.path, on: !!(p && p.id === file.path), play: () => this.playFile(i),
+      actions: [{ icon: 'x', label: `${tx('Remove')} ${file.basename}`, run: async () => {
+        if (!(await labAsk(`Remove "${file.basename}" from your music? The file goes to the trash.`, { yes: labSay('Remove', 'Gỡ') }))) return;
+        const now = plugin.panePlaying;
+        if (now && now.id === file.path) { if (plugin.paneEl) { plugin.paneEl.pause(); plugin.paneEl.removeAttribute('src'); } plugin.panePlaying = null; plugin.setNowPlaying(null); }
+        await this.app.vault.trash(file, true);
+        this.render();
+      } }],
+    }));
+  }
+
+  // ---- SoundCloud: its own player (no sign-in) for a pasted track, playlist or profile ----
+  renderSoundCloud(body, source, links, io) {
+    const go = () => { const v = io.input.value.trim(); if (v) { this.openLink(source, v); io.input.value = ''; } };
+    io.submit = go;
+    if (!links.length) {
+      body.createEl('p', { cls: 'vm-note', text: tx('Paste a SoundCloud link: a track, a playlist or a profile. Public tracks play without signing in; Go+ tracks play a 30-second preview.') });
+      return;
+    }
+    this.plugin.claimMusic('soundcloud'); // the player starts at once
+    const stage = body.createDiv({ cls: 'vm-stage is-soundcloud' });
+    this.autoplayOnce = false;
+    const frame = stage.createEl('iframe', { attr: { src: source.embed(links[0]), allow: 'autoplay; encrypted-media', title: 'SoundCloud', scrolling: 'no' } });
+    this.followSoundCloud(frame);
+    this.linkShelf(body, source, links);
+  }
+
+  /** Listens to the SoundCloud player in `frame` and reports what it plays (title, artist, cover, position), with
+   *  keys that drive it, to the plugin. The player plays on its own; this only listens and steers. */
+  followSoundCloud(frame) {
+    const plugin = this.plugin;
+    const w = soundCloudWidget(frame);
+    const E = SC_EVENTS;
+    plugin.scWidget = w;
+    this.register(() => { if (plugin.scWidget === w) plugin.scWidget = null; w.destroy(); });
+    let sound = null, playing = false, time = 0;
+    const wantVolume = () => { const v = Number(plugin.settings.musicVolume); return Number.isFinite(v) ? Math.max(0, Math.min(1, v)) : 1; };
+    const report = () => {
+      if (!frame.isConnected) return;
+      if (!sound) { if (plugin.nowPlaying && plugin.nowPlaying.source === 'soundcloud') plugin.setNowPlaying(null); return; }
+      if (!playing && plugin.otherPlays('soundcloud')) return; // something else plays: this one stays out of the now-playing
+      const cover = String(sound.artwork_url || (sound.user && sound.user.avatar_url) || '').replace('-large', '-t500x500');
+      plugin.nowStamp = Date.now();
+      plugin.setNowPlaying({ source: 'soundcloud', title: sound.title || 'SoundCloud', by: (sound.user && sound.user.username) || '', cover, link: sound.permalink_url || '', playing, time: Math.floor(time), duration: Math.floor((sound.duration || 0) / 1000) }, {
+        toggle: () => w.toggle(),
+        previous: () => { if (!plugin.advancePlaylist(-1)) w.prev(); },
+        next: () => lastInSet((last) => { if (plugin.advancePlaylist(1, last)) return; w.next(); }),
+        seek: (share) => w.seekTo(Math.round(share * (sound.duration || 0))),
+        volume: (share) => plugin.setMusicVolume(share),
+      });
+    };
+    const current = () => w.getCurrentSound((s) => { sound = s || null; report(); });
+    const lastInSet = (then) => w.getSounds((list) => w.getCurrentSoundIndex((i) => then(!Array.isArray(list) || list.length <= 1 || i >= list.length - 1)));
+    w.bind(E.READY, () => { w.setVolume(Math.round(wantVolume() * 100)); current(); });
+    w.bind(E.PLAY, () => { playing = true; plugin.claimMusic('soundcloud'); current(); });
+    w.bind(E.PAUSE, () => { playing = false; report(); track(); });
+    w.bind(E.FINISH, () => { playing = false; report(); lastInSet((last) => plugin.advancePlaylist(1, last)); });
+    w.bind(E.SEEK, (e) => { time = (e.currentPosition || 0) / 1000; report(); });
+    let last = 0;
+    // the glow follows the song's beat map, by the widget's time
+    const track = () => { const link = sound && sound.permalink_url; if (link) beatTrack(link, beatClock(time, playing), () => plugin.songBytes(link)); };
+    w.bind(E.PLAY_PROGRESS, (e) => {
+      time = (e.currentPosition || 0) / 1000;
+      track();
+      if (Date.now() - last > 1000) { last = Date.now(); report(); }
+    });
+  }
+
+  /** Elsewhere (a phone, the web): the service's small player, from a pasted link; the links used stay below. */
+  renderEmbed(body, source, links, io) {
+    io.submit = () => { const v = io.input.value.trim(); if (v) this.openLink(source, v); };
+    if (!links.length) { body.createEl('p', { cls: 'vm-note', text: tx(source.hint) }); return; }
+    const stage = body.createDiv({ cls: `vm-stage is-${source.key}` });
+    stage.createEl('iframe', { attr: { src: source.embed(links[0]), allow: 'autoplay; encrypted-media; clipboard-write; fullscreen; picture-in-picture', referrerpolicy: 'strict-origin-when-cross-origin', title: source.name, loading: 'lazy' } });
+    this.linkShelf(body, source, links);
+  }
+
+  /** YouTube as a music player. The page itself plays tucked away (the way a tab plays in the background); "Show
+   *  video" brings it into view. Nothing is downloaded and the page is not changed: it is only asked to play, pause,
+   *  skip, seek and search, and what it plays (advertisements included) is YouTube's own. What plays is shown by the
+   *  now-playing block above. Everything here updates in place: redrawing the screen would restart the page. */
+  renderYouTubePlayer(body, upNext, source, links, io) {
+    const plugin = this.plugin, settings = plugin.settings;
+    const save = () => plugin.saveData(settings);
+    const watch = (id) => `https://www.youtube.com/watch?v=${id}`;
+    if (!Array.isArray(settings.ytQueue)) settings.ytQueue = [];
+
+    const resultsBox = body.createDiv({ cls: 'vm-results' });
+    // Opening the screen does not start the last song by itself (YouTube would autoplay it): the page opens blank and
+    // the song waits in the now-playing block until Play. Settings -> "Resume music when the Music pane opens" brings it back.
+    const autoplay = !!this.autoplayOnce;
+    this.autoplayOnce = false;
+    const resume = !!settings.musicResume;
+    const lastTarget = links.length ? youtubeTarget(links[0]) : null;
+    let waiting = !resume && lastTarget && lastTarget.video ? lastTarget.video : '';
+    const firstPage = resume && links[0] ? links[0] : 'about:blank';
+
+    const stage = body.createDiv({ cls: 'tvj-music-site tvj-player-page vm-page is-away' });
+    const site = document.createElement('webview');
+    site.setAttribute('src', firstPage);
+    site.setAttribute('partition', 'persist:tvj-music');
+    site.setAttribute('useragent', navigator.userAgent.replace(/\s?(obsidian|Electron)\/[\d.]+/gi, ''));
+    stage.appendChild(site);
+    this.site = site;
+    this.siteKey = source.key;
+    const show = (on) => {
+      stage.classList.toggle('is-away', !on);
+      if (this.paintNow) this.paintNow();
+    };
+    let ready = false;
+    site.addEventListener('dom-ready', () => { ready = true; });
+    const ask = (code) => (ready ? site.executeJavaScript(code, true).catch(() => null) : Promise.resolve(null));
+    const navigate = (url) => site.setAttribute('src', url);
+    const alive = () => site.isConnected;
+    this.driver = { navigate };
+    this.ytShow = () => show(stage.classList.contains('is-away'));
+    this.ytShown = () => !stage.classList.contains('is-away');
+    const go = (id) => {
+      plugin.claimMusic('youtube');
+      settings.musicLinks = { ...(settings.musicLinks || {}), youtube: [watch(id), ...((settings.musicLinks || {}).youtube || []).filter((x) => x !== watch(id))].slice(0, 12) };
+      save();
+      ended = '';
+      asked = Date.now();
+      navigate(watch(id));
+    };
+
+    // ---- the queue: plays on by itself when a video ends ----
+    const titleOf = async (id) => {
+      // the video's real title, from YouTube's own "oEmbed" address (made for showing a link's title)
+      try {
+        const url = `https://www.youtube.com/oembed?format=json&url=${encodeURIComponent(watch(id))}`;
+        const data = (await requestUrl({ url })).json;
+        return data && data.title ? { title: String(data.title).slice(0, 160), by: String(data.author_name || '').slice(0, 80) } : null;
+      } catch (e) {
+        return null;
+      }
+    };
+    const paintQueue = () => {
+      upNext.empty();
+      const queue = settings.ytQueue;
+      if (!queue.length) return;
+      musicHead(upNext, `${tx('Up next')} · ${queue.length}`, [[tx('Clear'), () => { settings.ytQueue = []; save(); paintQueue(); }]]);
+      const list = upNext.createDiv({ cls: 'vm-list' });
+      queue.forEach((item, i) => musicRow(list, {
+        name: item.title || watch(item.id), sub: item.by, thumb: `https://i.ytimg.com/vi/${item.id}/default.jpg`, on: !!(state && state.id === item.id),
+        play: () => go(item.id),
+        actions: [{ icon: 'x', label: tx('Remove from the queue'), run: () => { settings.ytQueue = settings.ytQueue.filter((_x, k) => k !== i); save(); paintQueue(); } }],
+      }));
+    };
+    const enqueue = async (id, known) => {
+      if (settings.ytQueue.some((x) => x.id === id)) return;
+      const item = { id, title: known && known.title ? known.title : '', by: known && known.by ? known.by : '' };
+      settings.ytQueue = [...settings.ytQueue, item].slice(-100);
+      save();
+      paintQueue();
+      if (!item.title) {
+        const got = await titleOf(id);
+        if (got) { item.title = got.title; item.by = got.by; save(); paintQueue(); }
+      }
+    };
+    /** The queue item after the one playing (the first one when what plays is not in the queue). */
+    const following = () => {
+      const queue = settings.ytQueue;
+      if (!queue.length) return null;
+      const here = state ? queue.findIndex((x) => x.id === state.id) : -1;
+      return here + 1 < queue.length ? queue[here + 1] : null;
+    };
+
+    // ---- what the page is playing, read once a second ----
+    const wantVolume = () => { const v = Number(plugin.settings.musicVolume); return Number.isFinite(v) ? Math.max(0, Math.min(1, v)) : 1; };
+    // The loudness is set on YouTube's own player, which keeps it from one video to the next and evens out loud
+    // and quiet videos itself. Set on the <video> alone it was undone by the player with every new video, so the
+    // sound jumped until the next reading put it back. (The <video> is the fallback where there is no player.)
+    const setVolume = (share) => ask(`(() => { const s = ${Math.max(0, Math.min(1, share)).toFixed(3)}; const p = document.getElementById('movie_player'); const v = document.querySelector('video'); if (p && p.setVolume) { if (p.unMute) p.unMute(); p.setVolume(Math.round(s * 100)); } else if (v) { v.muted = false; v.volume = s; } })()`);
+    const READ = `(() => { const v = document.querySelector('video'); const p = document.getElementById('movie_player'); const m = navigator.mediaSession && navigator.mediaSession.metadata; return { id: new URLSearchParams(location.search).get('v') || '', title: (m && m.title) || document.title.replace(/ - YouTube$/, ''), artist: (m && m.artist) || '', duration: v && isFinite(v.duration) ? v.duration : 0, time: v ? v.currentTime : 0, paused: v ? v.paused : true, ended: v ? v.ended : false, volume: p && p.getVolume ? (p.isMuted && p.isMuted() ? 0 : p.getVolume() / 100) : v ? (v.muted ? 0 : v.volume) : -1, ad: !!document.querySelector('.ad-showing') }; })()`;
+    let state = null;
+    let ended = ''; // the video whose end has been acted on already
+    let asked = 0; // when a video was last asked for: one that does not start by itself gets one nudge
+    let claimed = false;
+    const toggle = () => {
+      if (waiting && !(state && state.id)) { const id = waiting; waiting = ''; go(id); return; }
+      ask(`(() => { const v = document.querySelector('video'); if (v) { if (v.paused) v.play(); else v.pause(); } })()`).then(() => ask(READ).then(paint));
+    };
+    const next = () => {
+      // a playlist first; inside a YouTube playlist link, YouTube's own Next; then the queue
+      if (plugin.advancePlaylist(1)) return;
+      const item = plugin.playlistRun ? null : following();
+      if (item) go(item.id);
+      else ask(`(() => { const b = document.querySelector('.ytp-next-button'); if (b) b.click(); })()`);
+    };
+    const previous = () => {
+      const queue = settings.ytQueue;
+      const here = state ? queue.findIndex((x) => x.id === state.id) : -1;
+      if (state && state.time <= 4 && plugin.playlistRun && plugin.advancePlaylist(-1)) return;
+      if (state && state.time <= 4 && here > 0 && !plugin.playlistRun) { go(queue[here - 1].id); return; }
+      ask(`(() => { const v = document.querySelector('video'); const b = document.querySelector('.ytp-prev-button'); if (v && v.currentTime > 4) v.currentTime = 0; else if (b && b.offsetParent) b.click(); else if (v) v.currentTime = 0; })()`);
+    };
+    const controls = {
+      toggle, previous, next, volume: (share) => plugin.setMusicVolume(share),
+      seek: (share) => { if (state && state.duration) ask(`(() => { const v = document.querySelector('video'); if (v) v.currentTime = ${(share * state.duration).toFixed(2)}; })()`); },
+    };
+    this.ytControl = {
+      pause: () => ask(`(() => { const v = document.querySelector('video'); if (v && !v.paused) v.pause(); })()`),
+      volume: setVolume,
+    };
+    function paint(st) {
+      const changed = !state || !st || state.id !== st.id;
+      state = st;
+      if (!st || !st.id) return;
+      waiting = '';
+      const art = `https://i.ytimg.com/vi/${st.id}/hqdefault.jpg`;
+      // during an advertisement the page names the advertisement, not the song: say so plainly
+      const name = st.ad ? tx('Advertisement') : st.title;
+      const by = st.ad ? '' : st.artist;
+      if (!st.ad) beatTrack(watch(st.id), beatClock(st.time, !st.paused), () => plugin.songBytes(watch(st.id)));
+      // a paused page does not take the now-playing from something else that plays
+      if (!(st.paused && plugin.otherPlays('youtube'))) {
+        if (!st.paused && !claimed) plugin.claimMusic('youtube');
+        claimed = !st.paused;
+        plugin.setNowPlaying({ source: 'youtube', title: name, by, cover: art, link: st.ad ? '' : watch(st.id), playing: !st.paused, time: Math.floor(st.time), duration: Math.floor(st.duration) }, controls);
+      }
+      // the page sets its own loudness again with each new video: bring it back to the one chosen here
+      if (st.volume >= 0 && Math.abs(st.volume - wantVolume()) > 0.02) setVolume(wantVolume());
+      if (changed) paintQueue();
+      if (asked && !st.paused) asked = 0;
+      if (asked && st.paused && st.time < 1 && Date.now() - asked > 3000) {
+        asked = 0;
+        ask(`(() => { const v = document.querySelector('video'); if (v && v.paused) v.play().catch(() => {}); })()`);
+      }
+      // a playlist or the queue has a next song: YouTube's own "Up next" autoplay is switched off, so a video's end is
+      // ours to follow. With nothing of ours to play next it is left on, so the music goes on (a review or a long
+      // look at the journal often outlasts a song)
+      if (changed && !st.ad) {
+        const ours = !!plugin.playlistRun || !!following();
+        ask(`(() => { const b = document.querySelector('.ytp-autonav-toggle-button[aria-checked="${ours}"]'); if (b) b.click(); })()`);
+      }
+      // a video the playlist did not start (a search result, the queue, YouTube's own page) ends the playlist run
+      const run = plugin.playlistRun;
+      if (run && changed && !st.ad && Date.now() - (plugin.playlistRunAt || 0) > 8000) {
+        const list = plugin.playlists().find((p) => p.id === run.id);
+        const item = list && list.items[run.index];
+        const target = item ? youtubeTarget(item.link) : null;
+        if (target && target.video && !target.list && target.video !== st.id) plugin.playlistRun = null;
+      }
+      // the video is over (and it was not an advertisement): the playlist goes on, or else the queue
+      if (!st.ad && st.duration > 0 && (st.ended || st.time >= st.duration - 0.6) && ended !== st.id) {
+        ended = st.id;
+        if (!plugin.advancePlaylist(1)) {
+          const item = plugin.playlistRun ? null : following();
+          if (item) go(item.id);
+        }
+      }
+    }
+    if (waiting) {
+      // the last song waits, paused, in the now-playing block until Play
+      const wait = (k) => {
+        if (!waiting || (state && state.id) || plugin.otherPlays('youtube')) return;
+        const n = plugin.nowPlaying;
+        if (n && !n.resumable && n.source !== 'youtube') return;
+        plugin.setNowPlaying({ source: 'youtube', resumable: true, title: (k && k.title) || '', by: (k && k.by) || '', cover: `https://i.ytimg.com/vi/${waiting}/hqdefault.jpg`, link: watch(waiting), playing: false, time: 0, duration: 0 }, controls);
+      };
+      const known = settings.ytQueue.find((x) => x.id === waiting);
+      if (known && known.title) wait(known);
+      else { wait(null); titleOf(waiting).then(wait); }
+    }
+    this.ytTimer = window.setInterval(() => { if (alive()) ask(READ).then(paint); else window.clearInterval(this.ytTimer); }, 1000);
+    this.registerInterval(this.ytTimer);
+
+    // ---- search: YouTube's own search page is opened in the pane, and its results are listed here ----
+    const LIST = `(() => [...document.querySelectorAll('ytd-video-renderer')].slice(0, 20).map((el) => { const a = el.querySelector('a#video-title'); const id = a ? (new URL(a.href, location.href).searchParams.get('v') || '') : ''; const by = el.querySelector('ytd-channel-name a, #channel-name a'); const len = el.querySelector('ytd-thumbnail-overlay-time-status-renderer, .badge-shape-wiz__text'); return { id, title: a ? (a.getAttribute('title') || a.textContent || '').trim() : '', by: by ? by.textContent.trim() : '', length: len ? len.textContent.trim().split(/\\s*\\n\\s*/)[0] : '' }; }).filter((x) => x.id && x.title))()`;
+    let searching = 0;
+    const search = (words) => {
+      const turn = ++searching;
+      resultsBox.empty();
+      resultsBox.createEl('p', { cls: 'vm-note', text: tx('Searching YouTube…') });
+      const playing = state && !state.paused;
+      navigate(`https://www.youtube.com/results?search_query=${encodeURIComponent(words)}`);
+      let tries = 0;
+      const look = () => {
+        if (turn !== searching || !alive()) return;
+        ask(LIST).then((found) => {
+          if (turn !== searching) return;
+          if ((!found || !found.length) && ++tries < 12) { window.setTimeout(look, 700); return; }
+          resultsBox.empty();
+          if (!found || !found.length) {
+            // the page did not give a list we can read: show YouTube's own page to pick from
+            resultsBox.createEl('p', { cls: 'vm-note', text: tx('Pick a video on the YouTube page below.') });
+            show(true);
+            return;
+          }
+          musicHead(resultsBox, tx('Results'), [[tx('Close'), () => { searching++; resultsBox.empty(); }]]);
+          const list = resultsBox.createDiv({ cls: 'vm-list' });
+          for (const item of found) musicRow(list, {
+            name: item.title, sub: [item.by, item.length].filter(Boolean).join(' · '), thumb: `https://i.ytimg.com/vi/${item.id}/default.jpg`,
+            play: () => go(item.id),
+            actions: [{ text: '+', label: tx('Add to the queue'), run: () => enqueue(item.id, item) }],
+          });
+        });
+      };
+      window.setTimeout(look, 1200);
+      if (playing) notify('The search uses the player\'s page, so the song stopped. Pick a result to go on.');
+    };
+
+    io.submit = (toQueue) => {
+      const text = io.input.value.trim();
+      if (!text) return;
+      const target = youtubeTarget(text) || (/^[\w-]{11}$/.test(text) ? { video: text, list: '' } : null);
+      if (!target) { search(text); return; }
+      io.input.value = '';
+      if (target.video && toQueue) { enqueue(target.video); return; }
+      if (target.video && !target.list) { go(target.video); return; }
+      // a playlist: YouTube's own page runs it
+      const link = /^https?:\/\//.test(text) ? text : watch(target.video);
+      this.openLink(source, link);
+    };
+
+    paintQueue();
+    if (this.forceWeb) show(true);
+    // a song picked from a playlist (or reached by Next) starts at once, with the same nudge a picked video gets
+    if (autoplay && links[0]) {
+      const t = youtubeTarget(links[0]);
+      waiting = '';
+      if (t && t.video && !t.list) go(t.video);
+      else { plugin.claimMusic('youtube'); asked = Date.now(); navigate(links[0]); }
     }
   }
 }

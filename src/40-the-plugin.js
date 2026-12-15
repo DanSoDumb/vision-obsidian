@@ -29,6 +29,8 @@ class TrueVisionJournalPlugin extends Plugin {
     this.settings = Object.assign({}, DEFAULT_SETTINGS, saved);
     delete this.settings.homeLayout; // Home layout presets were removed: Home is one screen, an old saved choice is dropped
     if (BUILD_LOOK) this.settings.uiLook = BUILD_LOOK; // this build is one look only
+    this.loadMusicLast(); // the last song waits, paused, where the now-playing shows
+    { const paintDock = () => this.paintDockMusic(); this.nowListeners = this.nowListeners || new Set(); this.nowListeners.add(paintDock); this.register(() => this.nowListeners.delete(paintDock)); }
     // the look's switch on <body> goes on first of all: a screen drawn while the rest of start-up is still awaited (fonts,
     // the firm list) is then already Vision's, not a half-styled list
     if (document.body.setAttribute) document.body.setAttribute('data-tvj-look', lookOf(this.settings));
@@ -201,6 +203,9 @@ class TrueVisionJournalPlugin extends Plugin {
     this.registerView(TV_VIEW_TYPE, (leaf) => new TrueVisionView(leaf, this));
     this.addCommand({ id: 'open-truevision', name: named('Open TrueVision levels', 'Open TrueVision'), callback: () => this.openView(TV_VIEW_TYPE) });
     this.addCommand({ id: 'open-music', name: named('Open the Music pane', 'Open Music'), callback: () => this.openView(MUSIC_VIEW_TYPE) });
+    this.addCommand({ id: 'music-toggle', name: tx('Play or pause the music'), callback: () => this.toggleMusic() });
+    this.addCommand({ id: 'music-next', name: tx('Next song'), callback: () => this.stepMusic(1) });
+    this.addCommand({ id: 'music-previous', name: tx('Previous song'), callback: () => this.stepMusic(-1) });
     this.addCommand({ id: 'open-accounts', name: named('Open accounts (challenges and rules)', 'Open Accounts'), callback: () => this.openView(ACCOUNTS_VIEW_TYPE) });
     this.addCommand({ id: 'open-trophies', name: tx('Open the trophy room'), checkCallback: classicOnly(() => this.openView(TROPHY_VIEW_TYPE)) });
     this.addCommand({ id: 'open-lobby', name: tx('Open lobby (profile and rank)'), checkCallback: classicOnly(() => this.openView(LOBBY_VIEW_TYPE)) });
@@ -704,7 +709,7 @@ class TrueVisionJournalPlugin extends Plugin {
     // the dock is drawn again only when what it shows changed (the review count, the screen in front, the theme, the language): the layout
     // and active-tab events fire on every switch of page, and an unchanged dock rebuilt each time was a flicker of its own
     const prio = isPriority(this.settings);
-    const sig = `${pending}|${here}|${dashTab || ''}|${LANG}|${BUILD_LOOK}|${prio ? 'prio' : ''}`;
+    const sig = `${pending}|${here}|${dashTab || ''}|${LANG}|${BUILD_LOOK}|${prio ? 'prio' : ''}|${this.nowPlaying ? 1 : 0}`; // (whether it plays is painted in place, never part of this)
     this.placeDock();
     if (this.lqDockSig === sig) return;
     this.lqDockSig = sig;
@@ -730,9 +735,17 @@ class TrueVisionJournalPlugin extends Plugin {
     vkDockSep(dock);
     item('download', 'Import', () => new ImportCsvModal(this.app, this).open());
     item('palette', 'Style', () => this.openStyle());
+    const music = item('music', 'Music', () => this.openView(MUSIC_VIEW_TYPE));
+    music.addClass('vk-dock-music');
+    if (this.nowPlaying) {
+      // a small play / pause beside Music while a song is loaded; paintDockMusic changes its icon in place
+      const toggle = dock.createEl('button', { cls: 'vk-dock-item vk-dock-music-toggle' });
+      toggle.addEventListener('click', () => this.toggleMusic());
+    }
     item('settings', 'Settings', () => this.openSettings());
     // lab: the rail shows each name itself, so Obsidian's tooltip (drawn for aria-label) is not wanted; the name stays readable as text
     if (dock.querySelectorAll) for (const b of dock.querySelectorAll('.vk-dock-item')) b.removeAttribute('aria-label');
+    this.paintDockMusic(true);
     // a narrow window: a bottom tab bar instead (the screens, then More), with New trade as a round button above it
     const tab = (icon, label, run, on, badge) => {
       const b = vkDockTab(dock, icon, tx(label), run, on, badge);
@@ -754,6 +767,24 @@ class TrueVisionJournalPlugin extends Plugin {
       tab('ellipsis', 'More', () => new LiquidMoreModal(this.app, this).open(), false, pending);
     }
     vkDockFab(dock, 'plus', tx('New trade'), () => new NewTradeModal(this.app, this).open());
+  }
+
+  /** The rail's Music button and its play / pause follow the music without drawing the rail again: only the icon, the
+   *  name and the lit state change. (A song appearing or going is a different rail: the signature sees it.) */
+  paintDockMusic(force) {
+    const dock = this.lqDock;
+    if (!dock || !dock.isConnected || !dock.querySelector) return;
+    const toggle = dock.querySelector('.vk-dock-music-toggle');
+    if (!!toggle !== !!this.nowPlaying) { if (!force) this.liquidDock(true); return; }
+    const playing = !!(this.nowPlaying && this.nowPlaying.playing);
+    const music = dock.querySelector('.vk-dock-music');
+    if (music) music.classList.toggle('is-playing', playing);
+    if (toggle && toggle.dataset.playing !== String(playing)) {
+      toggle.dataset.playing = String(playing);
+      toggle.empty();
+      setIcon(toggle.createSpan({ cls: 'vk-dock-icon' }), playing ? 'pause' : 'play');
+      toggle.setAttribute('aria-label', tx(playing ? 'Pause the music' : 'Play the music'));
+    }
   }
 
   /** Style: Liquid's Appearance sheet in the Liquid look, the Style dialog in the others */
@@ -1168,6 +1199,7 @@ class TrueVisionJournalPlugin extends Plugin {
     this.unloading = true;
     for (const face of this.fontFaces || []) document.fonts.delete(face);
     if (this.fontFaces) this.fontFaces.clear();
+    this.flushMusicLast();
     if (this.idle) return;
     for (const key of STYLE_VARS) document.body.style.removeProperty(`--tvj-${key}`);
     for (const key of ['wallpaper', 'wallpaper-dim']) document.body.style.removeProperty(`--tvj-${key}`);
@@ -1293,7 +1325,9 @@ lyricsFor(now) {
       const rows = res.status === 200 ? res.json : [];
       return Array.isArray(rows) ? rows : [];
     };
+    let plainRow = null; // a song with words but no timings is kept as a second choice
     const best = (rows, length) => {
+      if (!plainRow) plainRow = rows.find((r) => r && r.plainLyrics && !r.instrumental) || null;
       const synced = rows.filter((r) => r && r.syncedLyrics && !r.instrumental);
       // the closest in length; a video with an intro or an outro is longer than the song, so none is ruled out
       synced.sort((a, b) => (length ? Math.abs((a.duration || 0) - length) - Math.abs((b.duration || 0) - length) : 0));
@@ -1311,7 +1345,8 @@ lyricsFor(now) {
           // try the next reading
         }
       }
-      return null;
+      const plain = plainRow ? plainLyricLines(plainRow.plainLyrics) : [];
+      return plain.length ? plain : null;
     })();
     this.lyricCache.set(key, found);
     return found;
@@ -1326,26 +1361,11 @@ lyricsFor(now) {
   }
 
   /** A lyrics box in `parent`: the line being sung, the next one under it, following the music. `view` owns it. */
-  mountLyrics(parent, view, sayMissing = false) {
+  mountLyrics(parent, view) {
     const box = parent.createDiv({ cls: 'tvj-lyrics is-empty' });
     const current = box.createDiv({ cls: 'tvj-lyrics-now' });
     const next = box.createDiv({ cls: 'tvj-lyrics-next' });
     let lines = null, songKey = '', shown = -2;
-    // the song's own offset, in seconds: lyrics show that much later (a video's intro) or earlier
-    const offsets = () => (this.settings.lyricOffsets && typeof this.settings.lyricOffsets === 'object' ? this.settings.lyricOffsets : {});
-    const offset = () => Number(offsets()[songKey.toLowerCase()]) || 0;
-    let offsetLabel = null;
-    const setOffset = async (value) => {
-      const all = { ...offsets() };
-      const v = Math.round(value * 10) / 10;
-      if (v) all[songKey.toLowerCase()] = v; else delete all[songKey.toLowerCase()];
-      const keys = Object.keys(all);
-      for (const k of keys.slice(0, Math.max(0, keys.length - 300))) delete all[k]; // keep the newest 300 songs
-      this.settings.lyricOffsets = all;
-      shown = -2;
-      await this.saveData(this.settings);
-      for (const l of this.nowListeners || []) l();
-    };
     const load = () => {
       const now = this.nowPlaying;
       const key = now ? `${now.title}|${now.by}` : '';
@@ -1358,22 +1378,17 @@ lyricsFor(now) {
       current.setText('');
       next.setText('');
       if (!now) return;
-      if (sayMissing) { box.removeClass('is-empty'); box.addClass('is-note'); current.setText(tx('Looking for lyrics…')); }
-      this.lyricsFor(now).then((found) => {
+      this.lyricsFor(now).then((got) => {
         if (songKey !== key) return;
-        lines = found;
-        if (!found && sayMissing) { box.removeClass('is-empty'); box.addClass('is-note'); current.setText(tx('No synced lyrics found for this song.')); next.setText(''); return; }
-        box.removeClass('is-note');
+        lines = lyricsArePlain(got) ? null : got; // this small box shows timed lines only
         box.addClass('has-lines');
         tick();
       });
     };
     const tick = () => {
       if (!box.isConnected) return;
-      if (!lines) { if (!box.hasClass('is-note')) box.addClass('is-empty'); return; }
-      const said = offset() ? `${offset() > 0 ? '+' : ''}${offset().toFixed(1)}s` : '0s';
-      if (offsetLabel && offsetLabel.textContent !== said) offsetLabel.setText(said); // five times a second: written only when it changes
-      const at = lyricIndex(lines, this.playingTime() - offset());
+      if (!lines) { box.addClass('is-empty'); return; }
+      const at = lyricIndex(lines, this.playingTime() - this.lyricOffset(songKey));
       if (at === shown) return;
       shown = at;
       box.removeClass('is-empty');
@@ -1382,22 +1397,8 @@ lyricsFor(now) {
       next.setText(line(at + 1));
       replayAnimation(current, 'is-in'); // the fade again, for the new line
     };
-    if (sayMissing) {
-      // in the Music pane: put the lyrics in time with the music
-      const keys = box.createDiv({ cls: 'tvj-lyrics-sync' });
-      const key = (text, label, run) => keys.createEl('button', { text, attr: { 'aria-label': tx(label) } }).addEventListener('click', run);
-      key('−1s', 'Lyrics earlier by a second', () => setOffset(offset() - 1));
-      offsetLabel = keys.createSpan({ cls: 'tvj-muted', text: '0s' });
-      key('+1s', 'Lyrics later by a second', () => setOffset(offset() + 1));
-      key(tx('Lyrics start now'), 'Press when the singing starts', () => {
-        if (!lines) return;
-        const first = lines.find((l) => l.text) || lines[0];
-        setOffset(this.playingTime() - first.t);
-      });
-      key(tx('Reset'), 'Back to the lyrics\' own timing', () => setOffset(0));
-    }
     this.nowListeners = this.nowListeners || new Set();
-    const listener = () => { load(); tick(); };
+    const listener = () => { if (!box.isConnected) { this.nowListeners.delete(listener); return; } load(); tick(); };
     this.nowListeners.add(listener);
     view.register(() => this.nowListeners.delete(listener));
     // five looks a second, each of which writes only when the line changed; the timer ends with the box it serves
@@ -1407,6 +1408,122 @@ lyricsFor(now) {
     return box;
   }
 
+  /** A song's own lyrics offset, in seconds (lyrics show that much later, a video's intro; or earlier). `songKey` is "title|by". */
+  lyricOffset(songKey) {
+    const all = this.settings.lyricOffsets && typeof this.settings.lyricOffsets === 'object' ? this.settings.lyricOffsets : {};
+    return Number(all[String(songKey).toLowerCase()]) || 0;
+  }
+  async setLyricOffset(songKey, value) {
+    const all = { ...(this.settings.lyricOffsets && typeof this.settings.lyricOffsets === 'object' ? this.settings.lyricOffsets : {}) };
+    const v = Math.round(value * 10) / 10, k = String(songKey).toLowerCase();
+    if (v) all[k] = v; else delete all[k];
+    const keys = Object.keys(all);
+    for (const old of keys.slice(0, Math.max(0, keys.length - 300))) delete all[old]; // keep the newest 300 songs
+    this.settings.lyricOffsets = all;
+    await this.saveData(this.settings);
+    for (const l of this.nowListeners || []) l();
+  }
+
+  /** The Music screen's big lyrics in `parent`: every line of the song in a column, the one being sung bright and the rest
+   *  dimmed and blurred, kept about a third from the top as the song goes; a line seeks the song when pressed. Plain
+   *  lyrics (no timings) show as quiet text. `onState(state)` hears 'idle' (nothing playing), 'loading', 'synced',
+   *  'plain' or 'none'. Returns { box, state(), nudge(seconds), reset(), songKey() }. */
+  mountMusicLyrics(parent, view, onState) {
+    const box = parent.createDiv({ cls: 'vm-lyr', attr: { role: 'region', 'aria-label': tx('Lyrics') } });
+    const note = box.createDiv({ cls: 'vm-lyr-note' });
+    const inner = box.createDiv({ cls: 'vm-lyr-in' });
+    let lines = null, songKey = '', shown = -2, state = 'idle', els = [], holdUntil = 0;
+    const calm = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    const enterState = (s) => {
+      const said = s === 'loading' ? tx('Looking for lyrics…') : s === 'none' ? tx('No lyrics for this song') : '';
+      note.setText(said);
+      if (s === state) return;
+      state = s;
+      box.setAttribute('data-state', s);
+      if (onState) onState(s);
+    };
+    const seek = (line) => {
+      const n = this.nowPlaying, c = this.musicControls || {};
+      if (c.seek && n && n.duration > 0) c.seek(Math.max(0, Math.min(1, (line.t + this.lyricOffset(songKey)) / n.duration)));
+    };
+    const build = () => {
+      inner.empty();
+      const timed = !lyricsArePlain(lines);
+      box.toggleClass('is-plain', !timed);
+      els = lines.map((l) => {
+        const el = inner.createEl(timed ? 'button' : 'div', { cls: 'vm-ll', text: l.text || '♪' });
+        if (timed) el.addEventListener('click', () => seek(l));
+        return el;
+      });
+    };
+    let lastFollow = 0, snapTimer = 0;
+    // where the box must scroll so the current line sits 35% from its top (the first line, or none yet, rests at the top)
+    const aim = (at) => { const el = els[Math.max(0, at)]; return !el || at < 0 ? 0 : Math.max(0, el.offsetTop - box.clientHeight * 0.35); };
+    // no fade on the jump: a line that is placed (on open, after a resize, a mode switch) must look as it will rest
+    const snap = () => {
+      box.addClass('is-snap');
+      window.clearTimeout(snapTimer);
+      snapTimer = window.setTimeout(() => box.removeClass('is-snap'), 140);
+    };
+    const follow = (at, instant) => {
+      if (Date.now() < holdUntil && !instant) return; // the reader scrolled by hand: leave it a moment
+      if (!els[Math.max(0, at)] || !box.clientHeight) return; // hidden for now: the resize watch places it when it shows
+      lastFollow = Date.now();
+      box.scrollTo({ top: aim(at), behavior: calm || instant ? 'auto' : 'smooth' });
+    };
+    const paint = () => {
+      const at = lyricIndex(lines, this.playingTime() - this.lyricOffset(songKey));
+      if (at === shown) return;
+      const first = shown === -2;
+      shown = at;
+      if (first) snap();
+      els.forEach((el, i) => { el.setAttribute('data-look', lyricLook(i, at)); });
+      follow(at, first);
+    };
+    // a smooth scroll that never finished (a hidden window, a layout change, a seek mid-way) is put right: the line rests at 35%
+    const settle = () => {
+      if (shown < -1 || !box.clientHeight || Date.now() < holdUntil || Date.now() - lastFollow < 900) return;
+      const to = aim(shown);
+      if (Math.abs(box.scrollTop - to) > 4) { snap(); box.scrollTo({ top: to, behavior: 'auto' }); }
+    };
+    if (typeof ResizeObserver !== 'undefined') {
+      const watch = new ResizeObserver(() => { if (shown >= -1 && box.clientHeight) { snap(); follow(shown, true); } });
+      watch.observe(box);
+      view.register(() => watch.disconnect());
+    }
+    const tick = () => { if (box.isConnected && state === 'synced') { paint(); settle(); } };
+    const load = () => {
+      const now = this.nowPlaying;
+      const key = now ? `${now.title}|${now.by}` : '';
+      if (key === songKey) return;
+      songKey = key;
+      lines = null; els = []; shown = -2; holdUntil = 0;
+      inner.empty();
+      box.scrollTo({ top: 0, behavior: 'auto' });
+      if (!now) { enterState('idle'); return; }
+      enterState('loading');
+      this.lyricsFor(now).then((got) => {
+        if (songKey !== key) return;
+        if (!got || !got.length) { enterState('none'); return; }
+        lines = got;
+        build();
+        enterState(lyricsArePlain(got) ? 'plain' : 'synced');
+        tick();
+      });
+    };
+    const hold = () => { holdUntil = Date.now() + 4000; };
+    box.addEventListener('wheel', hold, { passive: true });
+    box.addEventListener('touchmove', hold, { passive: true });
+    this.nowListeners = this.nowListeners || new Set();
+    const listener = () => { if (!box.isConnected) { this.nowListeners.delete(listener); return; } load(); tick(); };
+    this.nowListeners.add(listener);
+    view.register(() => this.nowListeners.delete(listener));
+    const timer = window.setInterval(() => { if (!box.isConnected) { window.clearInterval(timer); return; } tick(); }, 200);
+    view.registerInterval(timer);
+    load();
+    const move = (to) => { if (!songKey || state !== 'synced') return; shown = -2; holdUntil = 0; this.setLyricOffset(songKey, to); };
+    return { box, state: () => state, songKey: () => songKey, nudge: (d) => move(this.lyricOffset(songKey) + d), reset: () => move(0) };
+  }
 
   // ---- the link player: the sound of any link (YouTube, SoundCloud and most music and video sites), read with
   // yt-dlp and played by the plugin itself: no web page, so no ads and no sign-in. It belongs to the plugin, so it
@@ -1458,7 +1575,14 @@ lyricsFor(now) {
       let last = -1;
       a.addEventListener('timeupdate', () => { const s = Math.floor(a.currentTime || 0); if (s !== last) { last = s; this.linkReport(); } });
       for (const event of ['play', 'pause', 'playing', 'loadedmetadata']) a.addEventListener(event, () => { this.linkReport(); this.refreshLinkViews(); });
-      this.register(() => { a.pause(); a.removeAttribute('src'); });
+      a.addEventListener('play', () => this.claimMusic('link'));
+      // a song picked up again (Resume, or handed over from a page that closed) goes on from its second
+      a.addEventListener('loadedmetadata', () => {
+        const t = this.linkSeekOnce;
+        this.linkSeekOnce = 0;
+        if (t > 0 && Number.isFinite(a.duration) && t < a.duration - 2) a.currentTime = t;
+      });
+      this.register(() => { this.flushMusicLast(); a.pause(); a.removeAttribute('src'); });
       this.linkEl = a;
     }
     return this.linkEl;
@@ -1469,16 +1593,17 @@ lyricsFor(now) {
     const item = q.items[q.index];
     const a = this.linkEl;
     if (!item || !a || !a.getAttribute('src')) return;
+    if (a.paused && this.otherPlays('link')) return; // another source took over: this one stays out of the now-playing
     this.linkMediaSession(item);
     // a stream from another site cannot be listened to: the glow follows the song's beat map instead
     beatTrack(item.link, () => (a.paused ? null : a.currentTime), () => this.songBytes(item.link));
-    this.setNowPlaying({ title: item.title || item.link, by: item.by || '', cover: item.cover || '', link: item.link, playing: !a.paused,
+    this.setNowPlaying({ source: 'link', title: item.title || item.link, by: item.by || '', cover: item.cover || '', link: item.link, playing: !a.paused,
       time: Math.floor(a.currentTime || 0), duration: Number.isFinite(a.duration) ? Math.floor(a.duration) : Math.floor(item.duration || 0) }, {
       toggle: () => this.linkToggle(),
       previous: () => { if (a.currentTime > 4) a.currentTime = 0; else this.linkStep(-1); },
       next: () => this.linkStep(1),
       seek: (share) => { if (Number.isFinite(a.duration)) a.currentTime = share * a.duration; },
-      volume: (share) => { a.volume = Math.max(0, Math.min(1, share)); },
+      volume: (share) => this.setMusicVolume(share),
     });
   }
   /** The songs behind a link: one song, or every song of a playlist, set, album or profile (listed, not played). */
@@ -1591,11 +1716,12 @@ lyricsFor(now) {
     window.clearInterval(this.fadeTimer);
     const from = a.volume, steps = Math.max(1, Math.round(ms / 25));
     let n = 0;
+    this.fading = true;
     return new Promise((done) => {
       this.fadeTimer = window.setInterval(() => {
         n++;
         a.volume = Math.max(0, Math.min(1, from + ((to - from) * n) / steps));
-        if (n >= steps) { window.clearInterval(this.fadeTimer); done(); }
+        if (n >= steps) { window.clearInterval(this.fadeTimer); this.fading = false; done(); }
       }, 25);
     });
   }
@@ -1606,7 +1732,7 @@ lyricsFor(now) {
   linkToggle() {
     const a = this.linkEl;
     if (!a) return;
-    if (a.paused) { a.volume = 0; a.play().catch(() => {}); this.linkFade(this.linkVolume()); }
+    if (a.paused) { this.claimMusic('link'); a.volume = 0; a.play().catch(() => {}); this.linkFade(this.linkVolume()); }
     else this.linkFade(0, 200).then(() => a.pause());
   }
   /** The system's media controls (keyboard media keys, the Windows / macOS now-playing panel) drive the link player. */
@@ -1628,16 +1754,224 @@ lyricsFor(now) {
     }
   }
 
-  /** Stops every other player: the Music pane's radio and files, the YouTube and SoundCloud pages. */
-  stopOtherPlayers() {
-    if (this.chrome && this.chrome.running) this.chrome.evaluate("(() => { const v = document.querySelector('video'); if (v) v.pause(); })()");
-    for (const leaf of this.app.workspace.getLeavesOfType(MUSIC_VIEW_TYPE)) {
-      const view = leaf.view;
-      if (!view) continue;
-      if (view.audio && !view.audio.paused) view.audio.pause();
-      if (view.shownKey === 'youtube' || view.shownKey === 'soundcloud') { this.settings.musicSource = 'link'; view.render(); }
-    }
+  /** Stops every other sound but `kind` ('link', 'pane', 'soundcloud' or 'youtube'): one thing plays at a time. */
+  claimMusic(kind) {
+    if (kind !== 'link' && this.linkEl && !this.linkEl.paused) this.linkEl.pause();
+    if (kind !== 'pane' && this.paneEl && !this.paneEl.paused) this.paneEl.pause();
+    if (kind !== 'soundcloud' && this.scWidget && this.nowPlaying && this.nowPlaying.source === 'soundcloud' && this.nowPlaying.playing) this.scWidget.pause();
+    if (kind !== 'youtube') for (const leaf of this.app.workspace.getLeavesOfType(MUSIC_VIEW_TYPE)) if (leaf.view && leaf.view.ytControl) leaf.view.ytControl.pause();
+    if (kind !== 'youtube' && this.chrome && this.chrome.running) this.chrome.evaluate("(() => { const v = document.querySelector('video'); if (v) v.pause(); })()");
   }
+  /** Stops every other player (the link player is about to start). */
+  stopOtherPlayers() { this.claimMusic('link'); }
+  /** Whether a source other than `kind` is playing right now (so a paused one must not take the now-playing slot). */
+  otherPlays(kind) {
+    const n = this.nowPlaying;
+    return !!(n && n.playing && n.source && n.source !== kind);
+  }
+
+  // ---- the radio's and your files' audio belongs to the plugin, so it goes on when the Music screen is left or closed ----
+  musicFolder() { return normalizePath(`${this.settings.folder}/Music`); }
+  /** Your music files, in name order. */
+  musicFiles() {
+    const prefix = `${this.musicFolder()}/`;
+    return this.app.vault.getFiles().filter((f) => f.path.startsWith(prefix) && MUSIC_EXTS.includes(f.extension.toLowerCase())).sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true }));
+  }
+  paneAudio() {
+    if (!this.paneEl) {
+      const a = new Audio();
+      a.preload = 'auto';
+      watchBeat(a);
+      a.volume = this.linkVolume();
+      a.addEventListener('play', () => this.claimMusic('pane'));
+      a.addEventListener('ended', () => { const p = this.panePlaying; if (p && p.kind === 'file') this.musicPlayFile(p.index + 1); });
+      a.addEventListener('error', () => { const p = this.panePlaying; if (p && p.kind === 'radio' && a.getAttribute('src')) notify('That station could not be played. Try another one.'); });
+      let lastSecond = -1;
+      a.addEventListener('timeupdate', () => { const s = Math.floor(a.currentTime || 0); if (s !== lastSecond) { lastSecond = s; this.paneReport(); } });
+      for (const event of ['play', 'playing', 'pause', 'loadstart', 'loadedmetadata', 'error']) a.addEventListener(event, () => this.paneReport());
+      this.register(() => { this.flushMusicLast(); a.pause(); a.removeAttribute('src'); if (this.paneUrl) URL.revokeObjectURL(this.paneUrl); this.paneUrl = ''; });
+      this.paneEl = a;
+    }
+    return this.paneEl;
+  }
+  paneReport() {
+    const p = this.panePlaying, a = this.paneEl;
+    if (!p || !a || !a.getAttribute('src')) return;
+    if (a.paused && this.otherPlays(p.kind === 'file' ? 'files' : 'radio')) return;
+    const file = p.kind === 'file';
+    this.setNowPlaying({ source: file ? 'files' : 'radio', live: !file, title: p.label, by: tx(file ? 'My music' : 'Radio'), cover: '', playing: !a.paused && !a.error, time: Math.floor(a.currentTime || 0), duration: file && Number.isFinite(a.duration) ? Math.floor(a.duration) : 0 }, {
+      toggle: () => { if (a.paused) a.play().catch(() => {}); else a.pause(); },
+      volume: (share) => this.setMusicVolume(share),
+      previous: () => this.paneStep(-1),
+      next: () => this.paneStep(1),
+      ...(file ? { seek: (share) => { if (Number.isFinite(a.duration)) a.currentTime = share * a.duration; } } : {}),
+    });
+  }
+  /** The file or station before / after the one playing. */
+  paneStep(dir) {
+    const p = this.panePlaying;
+    if (!p) return;
+    if (p.kind === 'file') { this.musicPlayFile(p.index + dir); return; }
+    const list = this.radioList || [];
+    const i = list.findIndex((x) => x.id === p.id);
+    if (i >= 0 && list.length > 1) this.musicPlayStation(list[(i + dir + list.length) % list.length]);
+  }
+  refreshMusicViews() {
+    for (const leaf of this.app.workspace.getLeavesOfType(MUSIC_VIEW_TYPE)) if (leaf.view && leaf.view.markPlaying) leaf.view.markPlaying();
+  }
+  /** Plays the file at `index` of your music (the next one follows by itself), from `at` seconds. */
+  async musicPlayFile(index, at = 0) {
+    const list = this.musicFiles();
+    if (!list.length) return;
+    const i = ((index % list.length) + list.length) % list.length;
+    const file = list[i];
+    const turn = (this.paneTurn = (this.paneTurn || 0) + 1);
+    const ext = file.extension.toLowerCase();
+    const type = ext === 'mp3' ? 'audio/mpeg' : ext === 'm4a' || ext === 'aac' ? 'audio/mp4' : ext === 'oga' || ext === 'opus' ? 'audio/ogg' : `audio/${ext}`;
+    const url = URL.createObjectURL(new Blob([await this.app.vault.readBinary(file)], { type }));
+    if (turn !== this.paneTurn || this.unloading) { URL.revokeObjectURL(url); return; }
+    const a = this.paneAudio();
+    this.claimMusic('pane');
+    const old = this.paneUrl;
+    this.paneUrl = url;
+    this.panePlaying = { kind: 'file', label: file.basename, index: i, id: file.path };
+    a.volume = this.linkVolume();
+    a.src = url;
+    if (old) URL.revokeObjectURL(old);
+    if (at > 0) a.addEventListener('loadedmetadata', () => { if (Number.isFinite(a.duration) && at < a.duration - 2) a.currentTime = at; }, { once: true });
+    a.play().catch(() => {});
+    this.refreshMusicViews();
+  }
+  /** Plays a radio station; `list` is the stations it was picked from (Previous and Next go through them). */
+  musicPlayStation(station, list) {
+    const a = this.paneAudio();
+    if (list) this.radioList = list;
+    this.claimMusic('pane');
+    this.paneTurn = (this.paneTurn || 0) + 1;
+    const old = this.paneUrl;
+    this.paneUrl = '';
+    this.panePlaying = { kind: 'radio', label: station.name, id: station.id, station: { id: station.id, name: station.name, url: station.url, country: station.country || '', bitrate: station.bitrate || 0 } };
+    a.volume = this.linkVolume();
+    a.src = station.url;
+    if (old) URL.revokeObjectURL(old);
+    a.play().catch(() => {});
+    this.refreshMusicViews();
+  }
+
+  // ---- loudness: one setting for every source ----
+  /** Sets the loudness (0-1) of whatever plays and of what plays next; every slider and the lobby card come here. */
+  setMusicVolume(value) {
+    const n = Number(value);
+    if (!Number.isFinite(n)) return;
+    const v = Math.max(0, Math.min(1, n));
+    this.settings.musicVolume = v;
+    if (this.linkEl && !this.fading) this.linkEl.volume = v;
+    if (this.paneEl) this.paneEl.volume = v;
+    if (this.scWidget) this.scWidget.setVolume(Math.round(v * 100));
+    for (const leaf of this.app.workspace.getLeavesOfType(MUSIC_VIEW_TYPE)) if (leaf.view && leaf.view.ytControl) leaf.view.ytControl.volume(v);
+    for (const listener of this.volumeListeners || []) listener(v);
+    window.clearTimeout(this.volumeSaveTimer);
+    this.volumeSaveTimer = window.setTimeout(() => this.saveData(this.settings), 600);
+  }
+  /** Calls `listener(volume)` when the loudness is set from elsewhere; `view` owns it. */
+  watchMusicVolume(view, listener) {
+    this.volumeListeners = this.volumeListeners || new Set();
+    this.volumeListeners.add(listener);
+    view.register(() => this.volumeListeners.delete(listener));
+  }
+
+  // ---- what played last: kept, so Play continues there (nothing starts by itself) ----
+  noteMusicLast(now) {
+    if (!now || !now.source || now.ad || now.resumable) return;
+    const entry = { source: now.source, index: 0, time: Math.floor(now.time || 0), title: now.title || '', by: now.by || '', cover: now.cover || '' };
+    if (now.source === 'files' && this.panePlaying) { entry.path = this.panePlaying.id; entry.index = this.panePlaying.index; }
+    else if (now.source === 'radio' && this.panePlaying && this.panePlaying.station) entry.station = this.panePlaying.station;
+    else if (now.link) { entry.link = now.link; if (now.source === 'link') entry.index = this.linkState().index; }
+    if (!entry.path && !entry.station && !entry.link) return;
+    this.musicLastDraft = entry;
+    const was = this.musicWasPlaying;
+    this.musicWasPlaying = !!now.playing;
+    if (!now.playing) { if (was) this.flushMusicLast(); return; }
+    if (!this.musicLastTimer) this.musicLastTimer = window.setTimeout(() => this.flushMusicLast(), 5000);
+  }
+  flushMusicLast() {
+    window.clearTimeout(this.musicLastTimer);
+    this.musicLastTimer = 0;
+    if (!this.musicLastDraft) return;
+    this.settings.musicLast = this.musicLastDraft;
+    this.musicLastDraft = null;
+    this.saveData(this.settings);
+  }
+  /** Shows the last song, paused, where the now-playing is shown (Play continues at its time). Returns whether there was one. */
+  loadMusicLast() {
+    const last = this.settings.musicLast;
+    if (!last || typeof last !== 'object' || !last.source || !(last.link || last.path || last.station)) return false;
+    this.nowPlaying = { source: last.source, resumable: true, title: last.title || '', by: last.by || '', cover: last.cover || '', link: last.link || '', playing: false, time: Number(last.time) || 0, duration: 0 };
+    this.musicControls = { toggle: () => this.resumeMusic() };
+    for (const listener of this.nowListeners || []) listener();
+    return true;
+  }
+  /** Plays the last song again, from where it stopped. */
+  async resumeMusic() {
+    const last = this.settings.musicLast;
+    if (!last) return false;
+    const at = Number(last.time) > 2 ? Number(last.time) : 0;
+    if (last.path) {
+      const i = this.musicFiles().findIndex((f) => f.path === last.path);
+      if (i < 0) { notify('That song is no longer in your music.'); return false; }
+      this.musicPlayFile(i, at);
+      return true;
+    }
+    if (last.station) { this.musicPlayStation(last.station); return true; }
+    if (!last.link) return false;
+    if (this.linkReady()) {
+      const q = this.linkState();
+      let i = q.items.findIndex((x) => x.link === last.link);
+      if (i < 0) {
+        i = q.items.length ? q.index + 1 : 0;
+        q.items.splice(i, 0, { link: last.link, title: last.title || '', by: last.by || '', cover: last.cover || '' });
+      }
+      this.linkSeekOnce = at;
+      this.linkPlayAt(i);
+      return true;
+    }
+    const source = musicSourceOf(last.link);
+    if (!source) return false;
+    this.settings.musicSource = source.key;
+    await this.openView(MUSIC_VIEW_TYPE);
+    const leaf = this.app.workspace.getLeavesOfType(MUSIC_VIEW_TYPE)[0];
+    if (leaf && leaf.view && leaf.view.openLink) { leaf.view.autoplayOnce = true; await leaf.view.openLink(source, last.link); }
+    return true;
+  }
+  /** Play or pause what is loaded; with nothing loaded, the last song again. */
+  toggleMusic() {
+    const c = this.musicControls;
+    if (this.nowPlaying && c && c.toggle) { c.toggle(); return; }
+    this.resumeMusic().then((ok) => { if (!ok) notify('Nothing to play yet: open Music and pick something.'); });
+  }
+  /** The song after (1) or before (-1) the one playing. */
+  stepMusic(dir) {
+    const c = this.musicControls;
+    const run = c && (dir > 0 ? c.next : c.previous);
+    if (run) run(); else notify('Nothing to skip: start a song first.');
+  }
+  /** The Music screen is closing: a YouTube or SoundCloud page would go silent with it, so the song goes on in the
+   *  link player (same second) when it can; else it stops, and shows as the last song, paused. */
+  handOffMusic() {
+    this.flushMusicLast();
+    const now = this.nowPlaying;
+    if (this.unloading || !now || (now.source !== 'youtube' && now.source !== 'soundcloud')) return;
+    if (now.playing && now.link && this.linkReady()) {
+      const q = this.linkState();
+      const at = q.items.length ? q.index + 1 : 0;
+      q.items.splice(at, 0, { link: now.link, title: now.title || '', by: now.by || '', cover: now.cover || '', duration: now.duration || 0 });
+      this.linkSeekOnce = Math.floor(now.time || 0);
+      this.linkPlayAt(at);
+      return;
+    }
+    if (!this.loadMusicLast()) this.setNowPlaying(null);
+  }
+
   /** Plays the song at `index` of the link queue; a playlist link there is first opened into its songs. */
   async linkPlayAt(index) {
     const q = this.linkState();
@@ -1670,7 +2004,7 @@ lyricsFor(now) {
     item.by = item.by || got.by;
     item.cover = item.cover || got.cover;
     item.duration = got.duration || item.duration;
-    this.stopOtherPlayers();
+    this.claimMusic('link');
     const a = this.linkAudio();
     if (!a.paused && a.getAttribute('src')) await this.linkFade(0, 180);
     if (turn !== this.linkTurn) return;
@@ -1750,6 +2084,7 @@ lyricsFor(now) {
     await this.saveData(this.settings);
     for (const listener of this.nowListeners || []) listener(); // the heart buttons follow
     for (const m of this.playlistModals || []) m.render();
+    for (const leaf of this.app.workspace.getLeavesOfType(MUSIC_VIEW_TYPE)) if (leaf.view && leaf.view.refreshPlaylists) leaf.view.refreshPlaylists();
   }
   async createPlaylist(name) {
     const clean = String(name || '').trim().slice(0, 60);
@@ -1817,16 +2152,17 @@ lyricsFor(now) {
   }
   /** Plays a playlist item in the Music pane; `run` ({ id, index }) lets the playlist go on to the next item. */
   async playMusicItem(item, run) {
-    if (this.linkReady() && run) {
-      const list = this.playlists().find((p) => p.id === run.id);
+    if (this.linkReady() && item && musicSourceOf(item.link)) {
+      // ad-free: with yt-dlp every YouTube and SoundCloud song plays in the link player, not in the service's own page
+      const list = run && this.playlists().find((p) => p.id === run.id);
+      this.playlistRun = null;
+      await this.openView(MUSIC_VIEW_TYPE);
       if (list && list.items.length) {
-        this.playlistRun = null;
         this.settings.musicSource = 'link';
-        await this.openView(MUSIC_VIEW_TYPE);
         this.linkPlayList(list.items, run.index);
         for (const m of this.playlistModals || []) m.render();
-        return;
-      }
+      } else this.linkOpen(item.link, 'play');
+      return;
     }
     const source = musicSourceOf(item && item.link);
     if (!source) { notify('That link is not from YouTube or SoundCloud.'); return; }
@@ -1856,27 +2192,33 @@ lyricsFor(now) {
     this.playMusicItem(list.items[index], { id: run.id, index });
     return true;
   }
-  /** A heart (keep the song in Favorites) and a "+" (add it to one of your playlists) in `parent`. */
-  mountSaveButtons(parent, view, cls = 'tvj-music-key') {
+  /** The "add to a playlist" choices for `item`, as menu items: one per playlist, then your playlists and a new one. */
+  playlistMenuItems(menu, item) {
+    for (const p of this.playlists().filter((x) => x.id !== FAV_ID)) {
+      menu.addItem((m) => m.setTitle(`${tx('Add to')} ${p.name}`).setIcon('list-music').onClick(() => this.addToPlaylist(p.id, item)));
+    }
+    menu.addItem((m) => m.setTitle(tx('Open your playlists')).setIcon('list-music').onClick(() => new PlaylistsModal(this.app, this).open()));
+    menu.addItem((m) => m.setTitle(tx('New playlist…')).setIcon('plus').onClick(() => {
+      new TextPromptModal(this.app, 'Playlist name', '', async (name) => { const p = await this.createPlaylist(name); if (p) this.addToPlaylist(p.id, item); }).open();
+    }));
+  }
+  /** A heart (keep the song in Favorites) and, unless `withPlus` is false, a "+" (add it to one of your playlists) in `parent`. */
+  mountSaveButtons(parent, view, cls = 'tvj-music-key', withPlus = true) {
     const heart = parent.createEl('button', { cls: `${cls} tvj-music-heart`, attr: { 'aria-label': 'Keep in Favorites' } });
     setIcon(heart, 'heart');
-    const plus = parent.createEl('button', { cls: `${cls} tvj-music-plus`, attr: { 'aria-label': 'Add to a playlist' } });
-    setIcon(plus, 'list-plus');
     heart.addEventListener('click', (e) => { e.stopPropagation(); this.toggleFavorite(); });
-    plus.addEventListener('click', (e) => {
-      e.stopPropagation();
-      const item = this.nowItem();
-      if (!item) { new PlaylistsModal(this.app, this).open(); return; }
-      const menu = new Menu();
-      for (const p of this.playlists().filter((x) => x.id !== FAV_ID)) {
-        menu.addItem((m) => m.setTitle(`${tx('Add to')} ${p.name}`).setIcon('list-music').onClick(() => this.addToPlaylist(p.id, item)));
-      }
-      menu.addItem((m) => m.setTitle(tx('Open your playlists')).setIcon('list-music').onClick(() => new PlaylistsModal(this.app, this).open()));
-      menu.addItem((m) => m.setTitle(tx('New playlist…')).setIcon('plus').onClick(() => {
-        new TextPromptModal(this.app, 'Playlist name', '', async (name) => { const p = await this.createPlaylist(name); if (p) this.addToPlaylist(p.id, item); }).open();
-      }));
-      menu.showAtMouseEvent(e);
-    });
+    if (withPlus) {
+      const plus = parent.createEl('button', { cls: `${cls} tvj-music-plus`, attr: { 'aria-label': 'Add to a playlist' } });
+      setIcon(plus, 'list-plus');
+      plus.addEventListener('click', (e) => {
+        e.stopPropagation();
+        const item = this.nowItem();
+        if (!item) { new PlaylistsModal(this.app, this).open(); return; }
+        const menu = new Menu();
+        this.playlistMenuItems(menu, item);
+        menu.showAtMouseEvent(e);
+      });
+    }
     const paint = () => {
       if (!heart.isConnected) return;
       const item = this.nowItem();
@@ -1886,8 +2228,9 @@ lyricsFor(now) {
       heart.disabled = !item;
       };
     this.nowListeners = this.nowListeners || new Set();
-    this.nowListeners.add(paint);
-    view.register(() => this.nowListeners.delete(paint));
+    const listener = () => { if (!heart.isConnected) { this.nowListeners.delete(listener); return; } paint(); }; // a screen drawn again leaves nothing behind
+    this.nowListeners.add(listener);
+    view.register(() => this.nowListeners.delete(listener));
     paint();
   }
 
@@ -1900,6 +2243,7 @@ lyricsFor(now) {
     this.nowPlaying = now;
     if (now && (!before || before === 'null' || JSON.parse(before).time !== now.time)) this.nowStamp = Date.now();
     this.musicControls = controls || {};
+    if (now) this.noteMusicLast(now);
     if (JSON.stringify(now || null) === before) return;
     for (const listener of this.nowListeners || []) listener();
   }
@@ -2156,13 +2500,8 @@ lyricsFor(now) {
     glyph(loud.createSpan({ cls: 'tvj-music-volume-icon' }), 'loud');
     const volumeNow = () => { const v = Number(this.settings.musicVolume); return Number.isFinite(v) ? Math.max(0, Math.min(1, v)) : 1; };
     const showVolume = (share) => { fillTo(volumeFill, share); volumeLine.setAttribute('aria-valuenow', String(Math.round(share * 100))); };
-    const setVolume = (share, keep) => {
-      this.settings.musicVolume = share;
-      showVolume(share);
-      const c = this.musicControls || {};
-      if (c.volume) c.volume(share);
-      if (keep) this.saveData(this.settings);
-    };
+    const setVolume = (share) => this.setMusicVolume(share); // one place sets it for every source, and saves it
+    this.watchMusicVolume(view, showVolume); // a slider elsewhere moves this one too
     showVolume(volumeNow());
     let volumeHeld = false;
     const volumeAt = (e) => { const box = volumeLine.getBoundingClientRect(); return Math.max(0, Math.min(1, (e.clientX - box.left) / box.width)); };
@@ -4149,16 +4488,21 @@ lyricsFor(now) {
   /** A TrueVision answer for `path` ("plan?ticker=QQQ"), through Obsidian's request (the server is plain http, which
    *  the window's own fetch may refuse). Throws a readable error when the server or key is missing, the server cannot
    *  be reached, or it says no (err.status then holds its status). */
+  /** Whether the key is for TrueVision's Option API (tvopt_…) rather than its older feed. */
+  tvOpt() { return /^tvopt_/i.test(String(this.settings.tvKey || '').trim()); }
   async tvGet(path) {
-    const base = String(this.settings.tvUrl || '').trim().replace(/\/+$/, ''), key = String(this.settings.tvKey || '').trim();
+    let base = String(this.settings.tvUrl || '').trim().replace(/\/+$/, '');
+    const key = String(this.settings.tvKey || '').trim();
     if (!base || !key) throw new Error(tx('Add the TrueVision server and key in Settings.'));
+    // an Option API key is served under /api/opt/v1 of the website's address, whatever path the setting has
+    if (this.tvOpt() && !/\/api\/opt\//.test(base)) base = `${base.replace(/^(https?:\/\/[^/]+).*$/i, '$1')}/api/opt/v1`;
     let res;
     try {
       res = await requestUrl({ url: `${base}/${path}`, headers: { 'X-API-Key': key }, throw: false });
     } catch (e) {
       throw new Error(tx('TrueVision could not be reached.'));
     }
-    const bad = tvError(res.status);
+    const bad = tvError(res.status, res.headers && (res.headers['content-type'] || res.headers['Content-Type']));
     if (bad) throw Object.assign(new Error(tx(bad)), { status: res.status });
     return res;
   }
@@ -4186,11 +4530,29 @@ lyricsFor(now) {
   /** TrueVision's live book for a ticker: every level it has now, on the future too. Returns
    *  { ...tvPlanData (ticker, future, spot, ratio, levels with strength), book, date, time, net, em, iv }. */
   async loadTvBook(ticker) {
-    const json = (await this.tvGet(`tv?ticker=${encodeURIComponent(ticker)}`)).json || {};
-    const parsed = tvBookLine(json.qo1);
+    const opt = this.tvOpt(), q = `ticker=${encodeURIComponent(ticker)}`;
+    // with an Option API key: the whole snapshot, and the ATAS answer beside it (its exposure over all expiries and the Hau levels; left out when it will not come)
+    const [res, atas] = await Promise.all([this.tvGet(`${opt ? 'snapshot' : 'tv'}?${q}`), opt ? this.tvGet(`atas?${q}`).then((r) => r.json).catch(() => null) : null]);
+    const json = res.json || {};
+    const parsed = opt ? tvOptLevels(json) : tvBookLine(json.qo1);
     if (!parsed) throw new Error(tx('TrueVision has nothing for this yet.'));
-    const data = tvPlanData({ sent_at: json.generated_at }, parsed, await this.tvRatio(parsed));
-    return { ...data, book: parsed.book, date: parsed.date, time: parsed.time, net: parsed.net, em: parsed.em, iv: parsed.iv };
+    const deep = opt ? tvOptDeep(json, atas) : null;
+    if (deep) parsed.levels = [...parsed.levels, ...deep.extra].sort((a, b) => b.k - a.k);
+    const data = tvPlanData({ sent_at: opt ? parsed.sent : json.generated_at }, parsed, await this.tvRatio(parsed));
+    return { ...data, book: parsed.book, date: parsed.date, time: parsed.time, net: parsed.net, em: parsed.em, iv: parsed.iv, opt: deep };
+  }
+  /** The days the Option API keeps for a ticker: [{ date, minutes, first, last }], newest first. */
+  async loadTvHistory(ticker) {
+    const json = (await this.tvGet(`history?ticker=${encodeURIComponent(ticker)}`)).json || {};
+    return (Array.isArray(json.days) ? json.days : []).filter((d) => d && d.gex && /^\d{4}-\d{2}-\d{2}$/.test(d.date)).reverse();
+  }
+  /** A past session from the Option API, one frame every `step` minutes, with the future's ratio at its first minute. */
+  async loadTvReplay(ticker, date, step) {
+    const json = (await this.tvGet(`replay?ticker=${encodeURIComponent(ticker)}&date=${date}&step=${step}`)).json || {};
+    if (!Array.isArray(json.frames) || !json.frames.length) throw new Error(tx('TrueVision has nothing for this yet.'));
+    const first = json.frames[0];
+    const ratio = await this.tvRatio({ ticker, date, time: String(first.minute || '09:30'), spot: first.spot });
+    return { ...json, ticker, date, ratio, future: (TV_FUTURES[ticker] || [''])[0] };
   }
   /** The TrueVision plan of a trade's day: from its account's day note, else a group's it is in, else All accounts'. */
   tradeTvPlan(trade) {
@@ -4210,6 +4572,7 @@ lyricsFor(now) {
    *  in the `truevision` property, and a "## TrueVision" section with the table, the pictures and the text. Only the
    *  plan written for `date` is taken. Returns what the note keeps. */
   async loadTrueVisionPlan(date, scope) {
+    if (this.tvOpt()) return this.loadTrueVisionLevels(date, scope);
     const [planRes, frozen] = await Promise.all([this.tvGet('plan?ticker=QQQ'), this.tvGet('tv?ticker=QQQ&book=plan').then((r) => r.json).catch(() => null)]);
     const plan = planRes.json || {};
     const parsed = tvPlanLine(plan.plan_line);
@@ -4231,7 +4594,26 @@ lyricsFor(now) {
         images.push(path);
       } catch (e) { /* a picture that will not come is left out */ }
     }
-    const data = tvPlanData(plan, parsed, ratio);
+    return this.saveTrueVisionDay(date, scope, plan, tvPlanData(plan, parsed, ratio), images);
+  }
+  /** With an Option API key there is no written plan: the day note gets the day's option levels instead (the live ones
+   *  for today, which before the open are the last session's close; 09:30 ET for a past day). */
+  async loadTrueVisionLevels(date, scope) {
+    const today = new Date().toLocaleDateString('en-CA', { timeZone: 'America/New_York' });
+    const past = date === today ? '' : `&date=${date}`;
+    const [res, atas] = await Promise.all([this.tvGet(`snapshot?ticker=QQQ${past}${past ? '&minute=09:30' : ''}`), this.tvGet(`atas?ticker=QQQ${past}`).then((r) => r.json).catch(() => null)]);
+    const json = res.json || {};
+    const parsed = tvOptLevels(json);
+    if (!parsed) throw new Error(tx('TrueVision has nothing for this yet.'));
+    const deep = tvOptDeep(json, atas);
+    parsed.levels = [...parsed.levels, ...deep.extra].sort((a, b) => b.k - a.k);
+    const plan = { sent_at: parsed.sent, mode_name: 'Option levels' };
+    const data = tvPlanData(plan, parsed, await this.tvRatio(parsed));
+    plan.extra = tvOptNoteMarkdown(deep, { ...data, em: parsed.em });
+    return this.saveTrueVisionDay(date, scope, plan, data, []);
+  }
+  /** Writes a loaded plan into the day note (property and section) and marks the day's trades with their levels. */
+  async saveTrueVisionDay(date, scope, plan, data, images) {
     const file = await this.ensureDayNote(date, scope);
     await this.app.fileManager.processFrontMatter(file, (fm) => { fm.truevision = data; });
     await this.app.vault.process(file, (content) => {

@@ -9,9 +9,10 @@
 const TV_FUTURES = { QQQ: ['NQ', 'NQ=F'], SPY: ['ES', 'ES=F'], GLD: ['GC', 'GC=F'] };
 const TV_KINDS = { pos: 'Positive gamma', neg: 'Negative gamma', flip: 'Flip', neutral: 'Neutral' };
 
-/** What a TrueVision answer's status means, as an error ('' when it is fine). */
-function tvError(status) {
-  if (status >= 200 && status < 300) return '';
+/** What a TrueVision answer's status means, as an error ('' when it is fine). A web page (its sign-in page, when
+ *  the address is TrueVision's website rather than its data server) is an error too. */
+function tvError(status, contentType) {
+  if (status >= 200 && status < 300) return /text\/html/i.test(String(contentType || '')) ? 'This address is TrueVision\'s website, not its data server. Check the server in Settings.' : '';
   if (status === 401) return 'TrueVision did not accept the key.';
   if (status === 403) return 'This is not in your TrueVision plan.';
   if (status === 404) return 'TrueVision has nothing for this yet.';
@@ -74,7 +75,7 @@ function tvPlanMarkdown(plan, data, images, lang) {
   const table = rows.length ? [`| ${tx('Level')} | ${fut} | ${data.ticker} | ${tx('Kind')} |`, '|---|--:|--:|---|', ...rows].join('\n') : '';
   const text = String((lang === 'en' && plan.text_en) || plan.text || '').trim();
   const callout = text ? [`> [!note]- ${tx('Plan text')}`, ...text.split('\n').map((l) => `> ${l}`)].join('\n') : '';
-  return [head, table, images.map((p) => `![[${p}]]`).join('\n'), callout].filter(Boolean).join('\n\n');
+  return [head, table, plan.extra || '', images.map((p) => `![[${p}]]`).join('\n'), callout].filter(Boolean).join('\n\n');
 }
 
 // ---------- the nearest level on each trade ----------
@@ -155,6 +156,197 @@ function tvBookLine(line) {
   const levels = TV_BOOK_LEVELS.filter(([code]) => num(v[code]) > 0).map(([code, name, kind]) => ({ name, kind, k: +v[code], strength: strength[+v[code]] || 0 }))
     .sort((a, b) => b.k - a.k);
   return { ticker: f[1], date: f[2], time: f[3], spot: num(f[4]), book: f[5], net: num(v.net), em: num(v.em), iv: num(v.iv), levels };
+}
+
+// ---------- the Option API (keys that start with tvopt_) ----------
+// TrueVision's Option API (`/api/opt/v1` on its website's address) answers levels?ticker=… with named fields instead of a
+// line; these are the fields Vision shows, with the names the live book uses.
+const TV_OPT_LEVELS = [['call_wall', 'Call wall', 'pos'], ['put_wall', 'Put wall', 'neg'], ['gamma_flip', 'Flip', 'flip'],
+  ['zero_gamma', 'Zero gamma', 'flip'], ['max_pain', 'Max pain', 'neutral'], ['gamma_call_wall', 'Gamma call', 'pos'],
+  ['gamma_put_wall', 'Gamma put', 'neg'], ['highest_oi.call', 'OI call', 'pos'], ['highest_oi.put', 'OI put', 'neg'], ['highest_oi.total', 'OI total', 'neutral'], ['front.magnet', 'Magnet', 'neutral'], ['front.max_pain', 'Front max pain', 'neutral']];
+
+/** An Option API levels answer -> the same shape as tvBookLine's (levels high to low; the five biggest GEX strikes
+ *  give strength 5 to 1; net in $M over all expiries; iv in %); null when it holds no levels. */
+function tvOptLevels(json) {
+  const l = json && json.levels, meta = (json && json.meta) || {};
+  if (!l || typeof l !== 'object') return null;
+  const num = (x) => (x === null || x === undefined || x === '' || !Number.isFinite(+x) ? null : +x);
+  const pick = (path) => path.split('.').reduce((o, k) => (o && typeof o === 'object' ? o[k] : undefined), l);
+  const nodes = ((l.top_nodes || {}).data || []).map((r) => num(r[0])).filter((k) => k !== null);
+  const strength = (k) => { const i = nodes.findIndex((n) => Math.abs(n - k) < 1e-9); return i < 0 ? 0 : Math.max(1, 5 - i); };
+  const levels = TV_OPT_LEVELS.filter(([path]) => num(pick(path)) > 0).map(([path, name, kind]) => ({ name, kind, k: +pick(path), strength: strength(+pick(path)) }))
+    .sort((a, b) => b.k - a.k);
+  if (!levels.length) return null;
+  const front = l.front || {}, net = num((l.regime || {}).net_gex), iv = num(front.atm_iv);
+  // the front expiry's move is often empty: the next expiry's, from the term structure, stands in
+  const next = (((json.term || {}).expiries || [])[0]) || {};
+  return {
+    ticker: String(meta.ticker || l.symbol || ''), date: String(l.date || meta.date || ''), time: String(l.ts || meta.minute || '').slice(0, 5),
+    spot: num(l.spot) ?? num((json.summary || {}).spot), book: 'ALL', net: net === null ? null : Math.round(net / 1e6),
+    em: num(front.expected_move) ?? num(next.expected_move), iv: iv === null ? null : Math.round(iv * 1000) / 10, sent: String(l.published_at || ''), levels,
+  };
+}
+
+// ---------- everything else the Option API holds ----------
+// The snapshot answer (levels, GEX and DEX by strike, the volatility surface and term structure, IV rank) and the ATAS
+// answer (exposure by strike over all expiries, the Hau gamma levels, the smile), in plain names. Money is in $M, IV in %.
+
+/** Dollars -> $M to 0.1 (anything not a number -> null). */
+const tvM = (x) => (x === null || x === undefined || x === '' || !Number.isFinite(+x) ? null : Math.round(+x / 1e5) / 10);
+const tvNum = (x) => (x === null || x === undefined || x === '' || !Number.isFinite(+x) ? null : +x);
+/** A decimal IV (0.289) -> % to 0.1 (28.9). */
+const tvPct = (x) => (tvNum(x) === null ? null : Math.round(+x * 1000) / 10);
+/** { fields, data } -> [{ field: value }]. */
+const tvRows = (o) => (o && Array.isArray(o.fields) && Array.isArray(o.data) ? o.data.map((r) => Object.fromEntries(o.fields.map((f, i) => [f, r[i]]))) : []);
+/** Contract size of each future in units of its ETF's price: NQ $20, ES $50, GC 100 oz. */
+const TV_MULT = { NQ: 20, ES: 50, GC: 100 };
+
+/** Exposure by strike from the snapshot's per-metric answers (gex, dex, vex, cex: rows of strike, total, call, put, in
+ *  dollars) -> { strikes (low to high), gex, gexC, gexP, dex, dexC, dexP, vex, … } in $M; a metric it lacks stays out. */
+function tvSnapExposure(snap) {
+  const out = { strikes: [] }, byK = new Map();
+  for (const m of ['gex', 'dex', 'vex', 'cex']) {
+    const rows = tvRows(snap && snap[m]);
+    if (!rows.length) continue;
+    for (const r of rows) {
+      const k = tvNum(r.strike);
+      if (k === null) continue;
+      if (!byK.has(k)) byK.set(k, {});
+      byK.get(k)[m] = [tvM(r[m]), tvM(r[`call_${m}`]), tvM(r[`put_${m}`])];
+    }
+    out[m] = true;
+  }
+  out.strikes = [...byK.keys()].sort((a, b) => a - b);
+  for (const m of ['gex', 'dex', 'vex', 'cex']) {
+    if (!out[m]) { delete out[m]; continue; }
+    const cell = (k, i) => { const v = byK.get(k)[m]; return v ? v[i] : null; };
+    out[m] = out.strikes.map((k) => cell(k, 0));
+    out[`${m}C`] = out.strikes.map((k) => cell(k, 1));
+    out[`${m}P`] = out.strikes.map((k) => cell(k, 2));
+  }
+  return out.strikes.length ? out : null;
+}
+
+/** The ATAS answer's exposure over all expiries ($M already) -> the same shape as tvSnapExposure's. */
+function tvAtasExposure(atas) {
+  const e = atas && atas.exposure, all = e && e.all;
+  if (!all || !Array.isArray(e.strikes) || !e.strikes.length) return null;
+  const order = e.strikes.map((k, i) => [+k, i]).sort((a, b) => a[0] - b[0]);
+  const col = (arr) => (Array.isArray(arr) ? order.map(([, i]) => tvNum(arr[i])) : undefined);
+  const out = { strikes: order.map(([k]) => k), gex: col(all.gex), gexC: col(all.gex_c), gexP: col(all.gex_p), dex: col(all.dex), vex: col(all.vex), cex: col(all.cex) };
+  for (const k of Object.keys(out)) if (out[k] === undefined) delete out[k];
+  return out;
+}
+
+/** Everything in the Option API's snapshot (and ATAS answer, when there is one) besides the levels themselves. */
+function tvOptDeep(snap, atas) {
+  const s = snap || {}, l = s.levels || {}, a = atas && atas.ok !== false ? atas : null;
+  const regime = l.regime || {}, t = l.totals || {}, fr = l.front || {}, hf = l.hedge_flow || {};
+  const termSrc = (s.term && s.term.expiries) || ((s.surface || {}).vol || {}).expiries || [];
+  const term = termSrc.map((e) => ({
+    expiry: String(e.expiry || ''), dte: tvNum(e.dte), iv: tvPct(e.atm_iv), c25: tvPct(e.call25_iv ?? e.call25), p25: tvPct(e.put25_iv ?? e.put25),
+    em: tvNum(e.expected_move), emPct: tvNum(e.expected_move_pct), low: tvNum(e.range_low), high: tvNum(e.range_high),
+    rr: tvPct(e.rr25), skew: tvPct(e.skew25), bf: tvPct(e.bf25),
+  })).filter((e) => e.expiry && e.iv !== null);
+  const cmSrc = (s.term && s.term.constant_maturity_iv) || ((s.surface || {}).vol || {}).iv || {};
+  const cm = Object.entries(cmSrc).map(([d, v]) => [+d, tvPct(v)]).filter(([d, v]) => Number.isFinite(d) && v !== null).sort((x, y) => x[0] - y[0]);
+  const ivr = s.iv_rank || {};
+  const hau = a && a.hau ? { flip: tvNum(a.hau.flip), short: tvNum(a.hau.short), long: tvNum(a.hau.long), net: tvNum(a.hau.net), std: tvNum(a.hau.std) } : null;
+  const smile = a && a.smile && Array.isArray(a.smile.expiries)
+    ? a.smile.expiries.map((e) => ({ expiry: String(e.expiry || ''), dte: tvNum(e.dte), atm: tvNum(e.atm_iv), rows: (e.rows || []).map((r) => [tvNum(r[0]), tvNum(r[1])]).filter((r) => r[0] !== null && r[1] !== null) })).filter((e) => e.rows.length)
+    : [];
+  const extra = hau ? [['flip', 'Hau flip', 'flip'], ['short', 'Short gamma', 'neg'], ['long', 'Long gamma', 'pos']].filter(([k]) => hau[k] > 0).map(([k, name, kind]) => ({ name, kind, k: hau[k], strength: 0 })) : [];
+  return {
+    regime: { sign: String(regime.sign || ''), vsZero: String(regime.spot_vs_zero_gamma || '') },
+    totals: { gex: tvM(t.gex ?? regime.net_gex), dex: tvM(t.dex), vex: tvM(t.vex), cex: tvM(t.cex) },
+    gex0: tvM((s.gex || {}).total), dex0: tvM((s.dex || {}).total),
+    nodes: tvRows(l.top_nodes).map((r) => ({ k: tvNum(r.strike), gex: tvM(r.gex), dist: tvNum(r.dist_pct) })).filter((r) => r.k !== null),
+    hedge: tvRows(hf).map((r) => ({ move: tvNum(r.move_pct), spot: tvNum(r.spot), shares: tvNum(r.hedge_shares), usd: tvM(r.hedge_usd) })).filter((r) => r.move !== null),
+    charm: hf.charm_to_close ? { minutes: tvNum(hf.charm_to_close.minutes), usd: tvM(hf.charm_to_close.hedge_usd) } : null,
+    front: {
+      expiry: String(fr.expiry || ''), dte: tvNum(fr.dte), magnet: tvNum(fr.magnet), magnetGex: tvM(fr.magnet_gex), maxPain: tvNum(fr.max_pain),
+      pin: tvNum(fr.pin_score), pinGex: tvM(fr.pin_net_gex), gross: tvM(fr.gross_gex), share: tvNum(fr.gex_share), iv: tvPct(fr.atm_iv), settle: tvNum(fr.minutes_to_settle),
+    },
+    maxPain: { k: tvNum(l.max_pain), dist: tvNum(l.max_pain_dist_pct) },
+    oi: { call: tvNum((l.highest_oi || {}).call), put: tvNum((l.highest_oi || {}).put), total: tvNum((l.highest_oi || {}).total) },
+    term, cm, shape: String((s.term || {}).shape || ''), skew30: tvPct((s.term || {}).skew25_30d ?? ((s.surface || {}).vol || {}).skew25),
+    ivRank: ivr.iv_rank === undefined ? null : { rank: tvNum(ivr.iv_rank), pct: tvNum(ivr.iv_percentile), iv30: tvPct(ivr.iv30), days: tvNum(ivr.history_days) },
+    exposure: { '0dte': tvSnapExposure(s), all: tvAtasExposure(a) },
+    hau, smile, extra,
+  };
+}
+
+/** The rows of an exposure chart: strikes within ±span of spot (all of them without a spot) that have a value, high to
+ *  low: [{ k, net, c, p }] ($M; c and p null when the metric has no call / put split), and `max` (the biggest size). */
+function tvExposureRows(exp, metric, spot, span = 0.05) {
+  if (!exp || !Array.isArray(exp[metric])) return { rows: [], max: 0 };
+  const C = exp[`${metric}C`], P = exp[`${metric}P`], rows = [];
+  exp.strikes.forEach((k, i) => {
+    if (spot && Math.abs(k / spot - 1) > span) return;
+    const net = exp[metric][i], c = C ? C[i] : null, p = P ? P[i] : null;
+    if (!net && !c && !p) return;
+    rows.push({ k, net: net || 0, c, p });
+  });
+  rows.sort((a, b) => b.k - a.k);
+  const max = rows.reduce((m, r) => Math.max(m, Math.abs(r.net), Math.abs(r.c || 0), Math.abs(r.p || 0)), 0);
+  return { rows, max };
+}
+
+/** One frame of a replay answer (fields strike, call_gex, put_gex, call_dex, …; dollars) -> { minute, spot, totals ($M),
+ *  exposure (tvSnapExposure's shape), callWall, putWall, node }. */
+function tvReplayFrame(rep, i) {
+  const f = rep && Array.isArray(rep.frames) ? rep.frames[i] : null;
+  if (!f) return null;
+  const fields = rep.fields || [], at = (name) => fields.indexOf(name);
+  const rows = (f.rows || []).map((r) => r).sort((a, b) => a[0] - b[0]);
+  const exp = { strikes: rows.map((r) => +r[0]) };
+  for (const m of ['gex', 'dex', 'vex', 'cex']) {
+    const ci = at(`call_${m}`), pi = at(`put_${m}`);
+    if (ci < 0 || pi < 0) continue;
+    exp[`${m}C`] = rows.map((r) => tvM(r[ci]));
+    exp[`${m}P`] = rows.map((r) => tvM(r[pi]));
+    exp[m] = rows.map((r) => tvM((+r[ci] || 0) + (+r[pi] || 0)));
+  }
+  const best = (arr, cmp) => { let k = null, v = null; (arr || []).forEach((x, j) => { if (x !== null && (v === null || cmp(x, v))) { v = x; k = exp.strikes[j]; } }); return v ? k : null; };
+  const t = f.totals || {};
+  return {
+    minute: String(f.minute || ''), spot: tvNum(f.spot), totals: { gex: tvM(t.gex), dex: tvM(t.dex), vex: tvM(t.vex), cex: tvM(t.cex) }, exposure: exp,
+    callWall: best(exp.gexC, (x, v) => x > v), putWall: best(exp.gexP, (x, v) => x < v), node: best(exp.gex, (x, v) => Math.abs(x) > Math.abs(v)),
+  };
+}
+
+/** $M -> "+$1.25B" / "−$420M" (signed: the sign always shows). */
+function tvMoney(m) {
+  if (m === null || m === undefined || !Number.isFinite(+m)) return '—';
+  const a = Math.abs(+m), sign = +m > 0 ? '+' : +m < 0 ? '−' : '';
+  return a >= 1000 ? `${sign}$${(a / 1000).toFixed(2)}B` : `${sign}$${a >= 10 ? a.toFixed(0) : a.toFixed(1)}M`;
+}
+
+/** The extra lines a day note keeps with the option levels: the brief first (what to do), then the numbers behind it:
+ *  regime, totals, expected move, volatility, dealer hedging. `data` is the plan's data, with `em` (ETF dollars) if known. */
+function tvOptNoteMarkdown(deep, data) {
+  if (!deep) return '';
+  const r = data && data.ratio, fut = (data && data.future) || '', mult = TV_MULT[fut];
+  const brief = tvBriefMarkdown(tvBrief({ ...data, opt: deep }));
+  const onF = (x) => (r && x !== null ? futTick(fut, x * r).toFixed(2) : String(x));
+  const out = brief ? [brief, '', `**${tx('Numbers')}**`, ''] : [];
+  const reg = deep.regime.sign ? `${tx(deep.regime.sign === 'negative' ? 'Negative gamma' : 'Positive gamma')}${deep.regime.vsZero ? ` · ${tx(`spot ${deep.regime.vsZero} zero gamma`)}` : ''}` : '';
+  if (reg) out.push(`- **${tx('Regime')}:** ${reg}`);
+  const tt = deep.totals;
+  out.push(`- **${tx('Totals')}:** GEX ${tvMoney(tt.gex)} · DEX ${tvMoney(tt.dex)} · ${tx('Vanna')} ${tvMoney(tt.vex)} · ${tx('Charm')} ${tvMoney(tt.cex)}`);
+  const t0 = deep.term[0];
+  if (t0 && t0.em) out.push(`- **${tx('Expected move')} (${t0.expiry}):** ±${r ? (t0.em * r).toFixed(0) : t0.em} · ${onF(t0.low)} – ${onF(t0.high)}`);
+  const vol = [t0 && t0.iv !== null ? `ATM IV ${t0.iv}%` : '', deep.ivRank ? `${tx('IV rank')} ${deep.ivRank.rank} · ${tx('IV percentile')} ${deep.ivRank.pct}` : '',
+    deep.shape ? tx(`Term ${deep.shape}`) : '', deep.skew30 !== null ? `25Δ skew ${deep.skew30}` : ''].filter(Boolean).join(' · ');
+  if (vol) out.push(`- **${tx('Volatility')}:** ${vol}`);
+  if (deep.hedge.length) {
+    out.push('', `| ${tx('Move')} | ${fut || data.ticker} | ${tx('Dealers')} | $ |${mult && r ? ` ${fut} ${tx('contracts')} |` : ''}`, `|--:|--:|---|--:|${mult && r ? '--:|' : ''}`);
+    for (const h of deep.hedge) {
+      const c = mult && r && h.usd !== null ? ` ${Math.round((h.usd * 1e6) / (h.spot * r * mult)).toLocaleString('en-US')} |` : '';
+      out.push(`| ${h.move > 0 ? '+' : ''}${h.move}% | ${onF(h.spot)} | ${tx(h.usd > 0 ? 'buy' : 'sell')} | ${tvMoney(h.usd)} |${c}`);
+    }
+  }
+  return out.join('\n');
 }
 
 // ---------- the levels as a price ladder ----------

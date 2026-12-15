@@ -242,7 +242,7 @@ class JournalSettingTab extends PluginSettingTab {
       });
     new Setting(containerEl)
       .setName('TrueVision server')
-      .setDesc('The address of the TrueVision server, from your TrueVision welcome message. The Plan tab loads the day\'s trade plan and its levels from it.')
+      .setDesc('The address of the TrueVision server, from your TrueVision welcome message. The Plan tab loads the day\'s trade plan and its levels from it. With an Option API key (tvopt_…), the website\'s address is enough (https://trtrade1.xyz).')
       .addText((c) => c.setPlaceholder('http://…').setValue(this.plugin.settings.tvUrl || '').onChange(async (v) => {
         this.plugin.settings.tvUrl = v.trim();
         await this.plugin.saveData(this.plugin.settings);
@@ -261,8 +261,13 @@ class JournalSettingTab extends PluginSettingTab {
       .addButton((b) => b.setButtonText(tx('Test connection')).onClick(async () => {
         b.setDisabled(true);
         try {
-          const me = (await this.plugin.tvGet('me')).json || {};
-          notify(`${tx('Connected to TrueVision.')}${Array.isArray(me.features) && me.features.length ? ` ${me.features.join(', ')}` : ''}`);
+          if (this.plugin.tvOpt()) {
+            const h = (await this.plugin.tvGet('history?ticker=QQQ')).json || {};
+            notify(`${tx('Connected to TrueVision.')}${h.tier ? ` ${tx('Option API')}: ${h.tier}` : ''}`);
+          } else {
+            const me = (await this.plugin.tvGet('me')).json || {};
+            notify(`${tx('Connected to TrueVision.')}${Array.isArray(me.features) && me.features.length ? ` ${me.features.join(', ')}` : ''}`);
+          }
         } catch (e) {
           notify(e.message);
         } finally {
