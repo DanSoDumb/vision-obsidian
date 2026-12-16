@@ -238,6 +238,18 @@ function tvAtasExposure(atas) {
   return out;
 }
 
+/** A snapshot's volatility at its minute: { ts, spot, expiries: [{ expiry, dte, atm, call, put }], smile: { expiry: [[strike, iv]] } },
+ *  all IV in percent (call and put are the 25-delta sides); null without a surface. */
+function tvVolPoint(snap) {
+  const s = snap || {}, surf = s.surface || {}, vol = surf.vol || {};
+  const expiries = (Array.isArray(vol.expiries) ? vol.expiries : []).map((e) => ({ expiry: String(e.expiry || ''), dte: tvNum(e.dte), atm: tvPct(e.atm_iv), call: tvPct(e.call25), put: tvPct(e.put25) })).filter((e) => e.expiry && e.atm !== null);
+  if (!expiries.length) return null;
+  const smile = {};
+  for (const r of Array.isArray(surf.data) ? surf.data : []) if (Array.isArray(r) && +r[1] > 0 && +r[2] > 0) (smile[r[0]] = smile[r[0]] || []).push([+r[1], tvPct(r[2])]);
+  for (const k of Object.keys(smile)) smile[k].sort((x, y) => x[0] - y[0]);
+  return { ts: String(surf.ts || ''), spot: tvNum((s.summary || {}).spot), expiries, smile };
+}
+
 /** Everything in the Option API's snapshot (and ATAS answer, when there is one) besides the levels themselves. */
 function tvOptDeep(snap, atas) {
   const s = snap || {}, l = s.levels || {}, a = atas && atas.ok !== false ? atas : null;
@@ -273,6 +285,8 @@ function tvOptDeep(snap, atas) {
     ivRank: ivr.iv_rank === undefined ? null : { rank: tvNum(ivr.iv_rank), pct: tvNum(ivr.iv_percentile), iv30: tvPct(ivr.iv30), days: tvNum(ivr.history_days) },
     exposure: { '0dte': tvSnapExposure(s), all: tvAtasExposure(a) },
     hau, smile, extra,
+    vol: tvVolPoint(s),
+    meta: { source: String((s.meta || {}).source || ''), age: tvNum((s.meta || {}).age_sec) },
   };
 }
 

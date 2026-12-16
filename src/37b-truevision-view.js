@@ -192,18 +192,36 @@ class TrueVisionView extends ItemView {
   optBrief(root, b, c) {
     const br = tvBrief(b), d = b.opt;
     if (!br) { root.createEl('p', { cls: 'tvj-muted', text: tx('TrueVision has nothing for this yet.') }); return; }
+    const since = tvSinceOpen(d.vol, d.open), leaf = tvLeaf(br, since);
     const hero = vkCard(root, { label: tx('Brief'), cls: 'vk-tvb-hero' });
     hero.createEl('h2', { cls: 'vk-tvb-headline', text: br.headline });
     const chips = hero.createDiv({ cls: 'vk-tvb-chips' });
     vkChip(chips, tx(br.regime.kind === 'short' ? 'Short gamma' : br.regime.kind === 'long' ? 'Long gamma' : 'Zero gamma'), br.regime.kind === 'short' ? 'lose' : br.regime.kind === 'long' ? 'gain' : '');
     vkChip(chips, tx(br.narrative.kind === 'wide' ? 'Wide session' : br.narrative.kind === 'narrow' ? 'Narrow session' : 'Mixed session'));
-    const why = [...br.regime.why, ...br.narrative.why];
-    if (why.length) {
-      const det = hero.createEl('details', { cls: 'vk-tvb-why' });
-      det.createEl('summary', { text: tx('Why this reading') });
-      const ul = det.createEl('ul');
-      for (const w of why) ul.createEl('li', { text: w });
-    }
+
+    const call = hero.createDiv({ cls: 'vk-tvb-leaf' });
+    call.createDiv({ cls: 'vk-tvb-leaf-title', text: tx(leaf.title) });
+    call.createDiv({ text: tx(leaf.why) });
+    call.createDiv({ cls: 'vk-note', text: tx(leaf.wrong) });
+    if (b.time >= '09:30' && b.time < '10:00') call.createDiv({ cls: 'vk-note', text: tx('Before 10:00 the read is mostly noise. Look again at 10:30.') });
+    if (b.time >= '14:00' && b.time < '15:45') call.createDiv({ cls: 'vk-note', text: tx('After 14:00 charm (time decay) starts to move dealer hedging.') });
+
+    const rows = hero.createDiv({ cls: 'vk-tvb-evidence' });
+    const row = (label, text, tag, extra) => {
+      const el = rows.createDiv({ cls: 'vk-tvb-ev' });
+      vkLabel(el, tx(label));
+      const mid = el.createDiv();
+      mid.createDiv({ text });
+      if (extra) mid.createDiv({ cls: 'vk-note vk-tvb-fig', text: extra });
+      el.createSpan({ cls: 'vk-tvb-tag', text: tx(tag) });
+    };
+    row('Range', br.narrative.why.join(' · ') || tx('Nothing says wide or narrow.'), 'Part tested');
+    row('Gamma', br.regime.why.join(' · ') || tx('No gamma reading.'), 'Tested');
+    const sign = (x) => `${x > 0 ? '+' : ''}${x}`;
+    row('Since open', since ? tx(since.note) : tx(b.time < '09:40' ? 'Compared with 09:35 once the session is under way.' : 'No opening volatility to compare with.'), 'Untested',
+      since ? `${tx('Price')} ${sign(since.price)}% · ATM IV ${sign(since.atm)} · ${tx('Put side')} ${sign(since.put)} · ${tx('Call side')} ${sign(since.call)} · ${tx('IV points, expiry')} ${since.expiry}${since.ratio !== null ? ` · R ${since.ratio}: ${tx(since.ratio > 2.5 ? 'real fear' : since.ratio >= 1.5 ? 'a normal fall' : since.ratio >= 0.5 ? 'a mechanical fall' : 'calm')}` : ''}` : '');
+    hero.createDiv({ cls: 'vk-note', text: tx('This is the decision tree from the lessons: a way to think, not a tested edge. Tested means checked on 500 sessions: the gamma readings are, the IV percentile and term are not.') });
+    hero.createDiv({ cls: 'vk-note', text: tx('Not in the Option API, so not shown: premium flow, net delta. No VIX: volatility is read from the IV term and smile.') });
 
     const card = vkCard(root, { label: tx('Pivot and targets'), chip: { text: br.unit }, cls: 'vk-tvb-targets' });
     const prices = card.createDiv({ cls: 'vk-tvb-prices' });
@@ -223,11 +241,6 @@ class TrueVisionView extends ItemView {
     tvPriceMap(map, br);
     if (br.em && br.em.low != null) map.createDiv({ cls: 'vk-note', text: bt('Shaded: the expected move, ±{a} points (about 1σ).', { a: br.emPts }) });
 
-    const force = vkCard(root, { label: tx('Dealer force'), cls: 'vk-tvb-forcecard' });
-    this.forceGauges(force, d.totals, d.regime.sign === 'negative');
-
-    const vol = vkCard(root, { label: tx('Volatility'), cls: 'vk-tvb-volcard' });
-    this.volStrip(vol, d);
   }
 
   /** IV rank on a track (with the percentile as a tick), the term's shape and skew, and constant-maturity IV as five dots. */
@@ -297,6 +310,7 @@ class TrueVisionView extends ItemView {
   /** What dealers must trade if price moves (a diverging dot chart), charm into the close, the front expiry; the raw tables sit under Numbers. */
   optHedging(root, b, c) {
     const d = b.opt, mult = TV_MULT[c.fut];
+    this.forceGauges(vkCard(root, { label: tx('Dealer force'), cls: 'vk-tvb-forcecard' }), b.opt.totals, b.opt.regime.sign === 'negative');
     const tone = (x) => (x > 0 ? 'gain' : x < 0 ? 'lose' : '');
     const near = (t) => d.hedge.reduce((a, h) => (Math.abs(h.move - t) < Math.abs(a.move - t) ? h : a), d.hedge[0]);
     const abs = (m) => tvMoney(m).replace(/^[+−]/, '');

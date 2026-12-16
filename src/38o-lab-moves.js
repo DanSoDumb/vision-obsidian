@@ -30,6 +30,24 @@ function labCurtainFrom(tab, pane) {
 /** The name the pop-up shows: the pressed tab's (top bar or phone dock), already in the user's language; '' with no tab. */
 const labCurtainName = (tab) => (tab ? (tab.getAttribute('aria-label') || tab.textContent || '') : '').replace(/\s*▾\s*$/, '').trim();
 
+let TVJ_GOING = null; // { name, at }: where a command or a side panel is heading, said before that screen is drawn
+/** The screen an open is heading to, in the user's language; '' when the bar has no name for it (the drawn screen is asked then). */
+function labCurtainGoing(type, dashTab) {
+  const label = type === VIEW_TYPE && (dashTab === 'analytics' || dashTab === 'calendar') ? (dashTab === 'analytics' ? 'Analytics' : 'Calendar')
+    : (navScreens(true).find(([t]) => t === type) || [])[1];
+  return label ? tx(label) : '';
+}
+
+/** The name of the screen now drawn (its marked tab, else the view's own title), for a change nothing on the bar was
+ *  pressed for: a command, a side panel, a shortcut. */
+function labCurtainLanded(doc) {
+  const leaf = '.mod-root .workspace-leaf.mod-active';
+  const name = labCurtainName(doc.querySelector(`${leaf} .tvj-nav-item.is-active`));
+  if (name) return name;
+  const title = doc.querySelector(`${leaf} .view-header-title`);
+  return title ? title.textContent.trim() : '';
+}
+
 /** Pop up over the pane (420 ms) with the name, draw the new screen under it, hold the name a moment, then retract upward
  *  (460 ms). Always ends with the curtain removed. */
 function labCurtain(update, kind) {
@@ -52,24 +70,26 @@ async function labCurtainRun(update, kind) {
   const from = labCurtainFrom(tab ? tab.getBoundingClientRect() : null, pane);
   const el = document.body.createDiv({ cls: 'tvj-lab-curtain', attr: { 'aria-hidden': 'true' } });
   el.style.clipPath = from; // fixed at inset 0 (CSS), so the name sits in the middle of the window
-  const name = labCurtainName(tab);
-  const word = name ? el.createDiv({ cls: 'tvj-lab-curtain-name', text: name }) : null;
-  const t0 = performance.now();
+  const word = el.createDiv({ cls: 'tvj-lab-curtain-name', text: labCurtainName(tab) || (TVJ_GOING && Date.now() - TVJ_GOING.at < 800 ? TVJ_GOING.name : '') });
+  let t0 = performance.now();
   labCurtainOn = el;
   let gone = false;
   const remove = () => { if (gone) return; gone = true; el.remove(); if (labCurtainOn === el) labCurtainOn = null; };
   const failsafe = window.setTimeout(remove, 1100 + 3000);
   let result, failed = null;
   try {
-    if (word) word.animate({ opacity: [0, 1], transform: ['translateY(14px) scale(0.96)', 'none'] }, { duration: 340, delay: 170, easing: labEase, fill: 'backwards' });
+    word.animate({ opacity: [0, 1], transform: ['translateY(14px) scale(0.96)', 'none'] }, { duration: 340, delay: 60, easing: labEase, fill: 'backwards' });
     await labEnd(el.animate({ clipPath: [from, 'inset(0px)'] }, { duration: 420, easing: labEase, fill: 'forwards' }), 420);
     el.style.clipPath = 'inset(0px)';
     const drawn = Promise.resolve().then(() => { const now = labCurtainNext || update; labCurtainNext = null; return labPlaceBase(now, 'still'); });
     drawn.catch(() => {});
     try { result = await Promise.race([drawn, labWait(1500)]); } catch (e) { failed = e; }
-    if (word) { const left = 700 - (performance.now() - t0); if (left > 0) await labWait(left); } // the name stays readable a moment
-    if (word) word.animate({ opacity: [1, 0] }, { duration: 160, easing: labEase, fill: 'forwards' });
-    const out = el.animate({ clipPath: ['inset(0px)', 'inset(0px 0px 100% 0px)'] }, { duration: 460, delay: word ? 80 : 0, easing: labEase, fill: 'forwards' });
+    const landed = labCurtainLanded(document); // nothing pressed, or a newer press: the screen says its own name
+    if (landed && landed !== word.textContent) { word.textContent = landed; t0 = performance.now() - 250; }
+    const left = 700 - (performance.now() - t0);
+    if (left > 0) await labWait(left); // the name stays readable a moment
+    // the name stays on the curtain as it retracts, so no frame of the move is a blank panel
+    const out = el.animate({ clipPath: ['inset(0px)', 'inset(0px 0px 100% 0px)'] }, { duration: 460, easing: labEase, fill: 'forwards' });
     labEnd(out, 540).then(() => { window.clearTimeout(failsafe); remove(); });
     if (!failed) result = await drawn.catch((e) => { failed = e; });
   } catch (e) { failed = e; window.clearTimeout(failsafe); remove(); }

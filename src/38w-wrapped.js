@@ -60,9 +60,15 @@ class WrappedShareModal extends ThemedModal {
         meta: curStory.meta,
         holder: plugin && plugin.settings ? plugin.settings.profileName : '',
         settings: plugin && plugin.settings,
+        glass: !!(plugin && plugin.settings && (plugin.settings.visionCard || {}).glass),
       });
     };
 
+    if (plugin && plugin.settings) vcGlassRow(controls, plugin.settings, async (on) => {
+      plugin.settings.visionCard = { ...(plugin.settings.visionCard || {}), glass: on };
+      draw();
+      await plugin.saveData(plugin.settings);
+    });
     // 1. Choose which screen to share
     const scrRow = controls.createDiv({ cls: 'tvj-vc-row tvj-wrapped-pick-row' });
     scrRow.createDiv({ cls: 'tvj-tf-label', text: tx('Screen') });
@@ -147,6 +153,7 @@ class WrappedShareModal extends ThemedModal {
         meta: curStory.meta,
         holder: plugin && plugin.settings ? plugin.settings.profileName : '',
         settings: plugin && plugin.settings,
+        glass: !!(plugin && plugin.settings && (plugin.settings.visionCard || {}).glass),
       });
       return sheet;
     };

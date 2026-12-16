@@ -27,6 +27,8 @@ class TrueVisionJournalPlugin extends Plugin {
     }
     const saved = await this.loadData();
     this.settings = Object.assign({}, DEFAULT_SETTINGS, saved);
+    // a first install of Vision is plain black and white: 'auto' would paint the blue and violet washes behind every screen
+    if (!saved && BUILD_LOOK === 'liquid') this.settings.theme = 'liquidMidnight';
     delete this.settings.homeLayout; // Home layout presets were removed: Home is one screen, an old saved choice is dropped
     if (BUILD_LOOK) this.settings.uiLook = BUILD_LOOK; // this build is one look only
     this.loadMusicLast(); // the last song waits, paused, where the now-playing shows
@@ -1270,6 +1272,8 @@ class TrueVisionJournalPlugin extends Plugin {
     const all = workspace.getLeavesOfType(type);
     for (const l of all) if (aside(l) && l.detach) l.detach();
     const existing = all.filter((l) => !aside(l));
+    const dashTab = type === VIEW_TYPE ? (this.pendingDashboardTab && this.pendingDashboardTab.tab) || (existing[0] && existing[0].view && existing[0].view.tab) : null;
+    TVJ_GOING = { name: labCurtainGoing(type, dashTab), at: Date.now() };
     if (existing.length) {
       await smoothly(async () => {
         if (select && existing[0].view && existing[0].view.render) {
@@ -4573,7 +4577,19 @@ lyricsFor(now) {
     const deep = opt ? tvOptDeep(json, atas) : null;
     if (deep) parsed.levels = [...parsed.levels, ...deep.extra].sort((a, b) => b.k - a.k);
     const data = tvPlanData({ sent_at: opt ? parsed.sent : json.generated_at }, parsed, await this.tvRatio(parsed));
+    if (deep) deep.open = await this.loadTvOpen(ticker, parsed.date, parsed.time);
     return { ...data, book: parsed.book, date: parsed.date, time: parsed.time, net: parsed.net, em: parsed.em, iv: parsed.iv, opt: deep };
+  }
+  /** The volatility five minutes into the session, the baseline for "since the open"; kept for the day once it is in. */
+  async loadTvOpen(ticker, date, time) {
+    if (!date || String(time || '') < '09:40') return null;
+    const key = `${ticker} ${date}`;
+    this.tvOpen = this.tvOpen || {};
+    if (!this.tvOpen[key]) {
+      const point = await this.tvGet(`snapshot?ticker=${encodeURIComponent(ticker)}&date=${date}&minute=09:35`).then((r) => tvVolPoint(r.json)).catch(() => null);
+      if (point) this.tvOpen[key] = point;
+    }
+    return this.tvOpen[key] || null;
   }
   /** The days the Option API keeps for a ticker: [{ date, minutes, first, last }], newest first. */
   async loadTvHistory(ticker) {

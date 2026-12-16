@@ -355,6 +355,8 @@ function drawWrappedArt(canvas, card, meta, o = {}) {
   const box = { x: 64, y: at.box, w: W - 128, h: H - at.box - (chrome && o.holder ? 130 : 80) };
   const c = { ctx, W, H, bg, ink, accent, pal, box, card, meta, nets, dayNets, blocks, points: meta.points && meta.points.length > 1 ? meta.points : [0, ...nets] };
   if (nets.length && WRAPPED_PAINTERS[card.art]) WRAPPED_PAINTERS[card.art](c);
+  // glass frosts the art itself, under the sharp text; art that carries its own figures keeps them readable
+  if (o.glass && !['calendar', 'contour', 'ridges'].includes(card.art)) vcGlass(ctx, W, H, readableOn(bg) !== '#ffffff', false);
   // the text stands on its own panel on the mixtape card, over the rings
   if (card.art === 'mixtape') { ctx.fillStyle = accent; ctx.fillRect(40, at.lead - 90, W - 80, at.sub - at.lead + 180); }
   const textInk = card.art === 'mixtape' ? '#161616' : ink;

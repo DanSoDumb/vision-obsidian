@@ -434,6 +434,7 @@ function drawWrappedShareCard(canvas, cardOrMeta, o = {}) {
   ctx.fillStyle = bg;
   ctx.fillRect(0, 0, W, H);
   wrappedDecor(ctx, look.decor, W, H, { fg, accent, glow, seed: wrappedHash(`${o.seed}|${meta.monthKey}`) });
+  if (o.glass) vcGlass(ctx, W, H, readableOn(bg) !== '#ffffff', false);
 
   // 2. Top colophon & rule
   const topY = pad + micro;

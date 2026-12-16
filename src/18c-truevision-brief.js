@@ -1,7 +1,8 @@
 // The TrueVision brief: the Option API book read the way "The Range" lessons read it. Pure: no DOM, no network.
 // tvBrief(book) -> what kind of day the book describes, the key levels, the pivot and the targets each side of it.
-// It reads dealer positioning and volatility only. It cannot see price action or order flow, so it gives levels and
-// never a strategy: no entries, stops, direction calls or setups.
+// tvSinceOpen(now, open) -> the lessons' price-against-smile table; tvLeaf(brief, since) -> the lessons' decision tree.
+// It reads dealer positioning and volatility only. It cannot see order flow, and the tree is a thinking frame the
+// lessons have not tested, so the screen must say so and never give entries, stops or sizes.
 
 /** A sentence with its numbers: the template (English, with {a} {b}...) goes through tx(), then the numbers go in. */
 const bt = (text, vars = {}) => Object.entries(vars).reduce((s, [k, v]) => s.split(`{${k}}`).join(String(v)), tx(text));
@@ -123,4 +124,68 @@ function tvBriefMarkdown(brief) {
     for (const l of brief.keyLevels) out.push(`| ${tvBriefName(l)} | ${f(l.future ?? l.etf)} | ${tx(l.role)} |`);
   }
   return out.join('\n');
+}
+
+// what price and the smile did together since the open (lesson x02)
+const TV_SINCE_NOTES = {
+  credible: 'Price up and volatility down: a believable rise.',
+  upPut: 'Price up but downside protection got dearer: be careful.',
+  upCall: 'Price up and upside calls got dearer: the move can stretch.',
+  upFlat: 'Price up, volatility barely moved: no extra signal.',
+  selling: 'Price down and volatility up: real selling.',
+  bounce: 'Price down without a volatility rise: a bounce is likely.',
+  drain: 'Price flat and volatility falling: a narrow range.',
+  flat: 'Price and volatility barely moved: no signal yet.',
+};
+
+/** Now against the open for one expiry (the nearest after today's that both have): price in %, IV in points, and the
+ *  lesson's reading. R is the ATM change over what sliding along the opening smile would have given. */
+function tvSinceOpen(now, open) {
+  if (!now || !open || !(now.spot > 0) || !(open.spot > 0)) return null;
+  const usable = (e) => e.dte >= 1 && e.atm !== null && e.call !== null && e.put !== null;
+  const e1 = now.expiries.find((e) => usable(e) && open.expiries.some((o) => o.expiry === e.expiry && usable(o)));
+  if (!e1) return null;
+  const e0 = open.expiries.find((o) => o.expiry === e1.expiry);
+  const r1 = (x) => Math.round(x * 10) / 10;
+  const price = Math.round((now.spot / open.spot - 1) * 10000) / 100;
+  const atm = r1(e1.atm - e0.atm), put = r1(e1.put - e0.put), call = r1(e1.call - e0.call);
+  const dir = price >= 0.25 ? 'up' : price <= -0.25 ? 'down' : 'flat';
+  const code = dir === 'up' ? (put >= 0.5 ? 'upPut' : call >= 0.5 ? 'upCall' : atm <= -0.5 ? 'credible' : 'upFlat')
+    : dir === 'down' ? (atm >= 0.5 ? 'selling' : 'bounce') : atm <= -0.5 ? 'drain' : 'flat';
+  let ratio = null;
+  const smile = (open.smile || {})[e1.expiry];
+  if (smile && dir === 'down' && price <= -0.7) {
+    const at = (k) => { const i = smile.findIndex((p) => p[0] >= k); if (i <= 0) return null; const [a, va] = smile[i - 1], [z, vz] = smile[i]; return va + (vz - va) * ((k - a) / (z - a || 1)); };
+    const x = at(now.spot), y = at(open.spot);
+    if (x !== null && y !== null && Math.abs(x - y) >= 0.1) ratio = r1((e1.atm - e0.atm) / (x - y));
+  }
+  return { expiry: e1.expiry, price, atm, put, call, code, note: TV_SINCE_NOTES[code], ratio, from: open.spot, to: now.spot, at: open.ts };
+}
+
+// the six leaves of the lesson 10 tree: what to do, and what says it is wrong
+const TV_LEAVES = {
+  fade: ['Fade the edges', 'Calm, long gamma: work back from the walls.', 'Wrong if price breaks zero gamma.'],
+  calm: ['Stand aside: false calm', 'IV looks calm but dealers are short gamma.', 'Changes once price is back above zero gamma.'],
+  sell: ['Sell pullbacks', 'Short gamma with volatility rising: the trend can run.', 'Wrong if IV peaks and price stops making lows.'],
+  bounce: ['Buy a bounce, only if a level holds', 'Short gamma, but the fall is not pushing volatility up.', 'Wrong if that level is lost.'],
+  wait: ['Wait', 'Gamma, price and volatility do not agree.', 'Changes when they line up.'],
+  dips: ['Buy pullbacks', 'Price retook zero gamma and volatility is easing.', 'Wrong if price falls back under zero gamma while IV rises.'],
+};
+
+/** The leaf of the lessons' tree the book sits on: { id, title, why, wrong }. */
+function tvLeaf(brief, since) {
+  if (!brief) return null;
+  const code = since ? since.code : '', regime = brief.regime.kind;
+  const zero = brief.keyLevels.find((l) => l.names.includes('Zero gamma'));
+  let id = 'wait';
+  if (regime === 'long') {
+    if (code === 'credible' && zero && since.from < zero.etf && since.to > zero.etf) id = 'dips';
+    else if (code !== 'selling') id = 'fade';
+  } else if (regime === 'short') {
+    if (code === 'selling') id = 'sell';
+    else if (code === 'bounce') id = 'bounce';
+    else if (brief.narrative.kind === 'narrow') id = 'calm';
+  }
+  const [title, why, wrong] = TV_LEAVES[id];
+  return { id, title, why, wrong };
 }

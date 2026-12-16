@@ -213,6 +213,40 @@ function vcPictureAt(picture, r, W, H) {
   VC_PICTURE_CACHE.set(picture, { key, canvas: c });
   return c;
 }
+/** The Glass blur option of a share card: a frosted pane over whatever is painted so far, blurred under it. `through`
+ *  (a moving background painted by the video itself) leaves only the tint. */
+function vcGlass(ctx, W, H, light, through) {
+  const short = Math.min(W, H);
+  const m = Math.round(short * 0.035);
+  const pane = () => { ctx.beginPath(); if (ctx.roundRect) ctx.roundRect(m, m, W - m * 2, H - m * 2, m * 1.2); else ctx.rect(m, m, W - m * 2, H - m * 2); };
+  ctx.save();
+  pane();
+  ctx.clip();
+  const from = ctx.canvas;
+  if (!through && from) {
+    if (typeof ctx.filter === 'string') {
+      ctx.filter = `blur(${Math.round(short * 0.03 * (from.width / W))}px)`;
+      ctx.drawImage(from, 0, 0, from.width, from.height, 0, 0, W, H);
+      ctx.filter = 'none';
+    } else if (typeof document !== 'undefined') { // no canvas filters (iPhone): shrink and stretch back
+      const small = document.createElement('canvas');
+      small.width = Math.max(1, Math.round(W / 28));
+      small.height = Math.max(1, Math.round(H / 28));
+      small.getContext('2d').drawImage(from, 0, 0, small.width, small.height);
+      ctx.drawImage(small, 0, 0, W, H);
+    }
+  }
+  ctx.fillStyle = light ? 'rgba(255,255,255,0.4)' : 'rgba(255,255,255,0.08)';
+  ctx.fillRect(0, 0, W, H);
+  ctx.restore();
+  ctx.save();
+  pane();
+  ctx.lineWidth = Math.max(1, short * 0.0015);
+  ctx.strokeStyle = light ? 'rgba(0,0,0,0.1)' : 'rgba(255,255,255,0.18)';
+  ctx.stroke();
+  ctx.restore();
+}
+
 function vcFrame(ctx, W, H, pal, skin, opts = {}) {
   const { right, picture, dim, crop } = opts;
   const u = Math.min(W, H * 1.25) / 100; // 16:9 cards keep readable type instead of shrinking to their height
@@ -250,6 +284,7 @@ function vcFrame(ctx, W, H, pal, skin, opts = {}) {
       ctx.fillRect(0, 0, W, H);
     }
   }
+  if (opts.glass) vcGlass(ctx, W, H, skin === 'light', through);
   const micro = Math.max(11, Math.round(u * 2.2));
   const headY = pad + micro;
   ctx.font = `700 ${Math.round(micro * 1.2)}px ${VC_SANS}`;
@@ -547,7 +582,7 @@ function vcHeroCard(canvas, o, c) {
   const W = o.w, H = o.h;
   const ctx = canvas.getContext('2d');
   const pal = c.pal;
-  const box = vcFrame(ctx, W, H, pal, o.skin, { right: c.right, holder: o.holder, tone: c.tone, picture: o.picture, dim: o.dim, crop: o.crop });
+  const box = vcFrame(ctx, W, H, pal, o.skin, { right: c.right, holder: o.holder, tone: c.tone, picture: o.picture, dim: o.dim, crop: o.crop, glass: o.glass });
   const { u, micro } = box;
   const wide = W / H > 1.4;
   const left = wide ? { x: box.x, y: box.y, w: box.w * 0.5, h: box.h } : box;
@@ -746,7 +781,7 @@ function vcQuoteFrame(ctx, W, H, pal, skin, date, opts = {}) {
 function drawVisionQuoteCard(canvas, data, o) {
   const W = o.w, H = o.h, ctx = canvas.getContext('2d');
   const pal = vcPalette(o.skin, o.settings);
-  const box = vcQuoteFrame(ctx, W, H, pal, o.skin, data.date, { picture: o.picture, dim: o.dim, crop: o.crop });
+  const box = vcQuoteFrame(ctx, W, H, pal, o.skin, data.date, { picture: o.picture, dim: o.dim, crop: o.crop, glass: o.glass });
   const maxWidth = box.w * 0.88;
   let size = Math.round(Math.min(box.w * 0.06, box.h * 0.12));
   const min = Math.max(20, Math.round(size * 0.58));
@@ -829,6 +864,11 @@ function vcToggles(modal, parent, label, items) {
     });
   }
   return row;
+}
+
+/** The Glass blur switch of a share dialog, one setting for every card. */
+function vcGlassRow(parent, settings, pick) {
+  vcSeg(parent, 'Glass blur', [['off', 'Off'], ['on', 'Blur']], (settings.visionCard || {}).glass ? 'on' : 'off', (v) => pick(v === 'on'));
 }
 
 /** A labelled segment row of choices. */
@@ -1027,7 +1067,9 @@ function vcDialog(modal, contentEl, spec) {
   const stageTools = stage.createDiv({ cls: 'tvj-vc-stage-tools' });
   const side = shell.createDiv({ cls: 'tvj-vc-side' });
 
-  const opts = () => ({ ...look, ...(moving ? { skin: 'glass' } : {}), w, h, settings, picture: bgPicture, dim, crop });
+  let wallPic = null; // with glass on and no card picture, the app's own wallpaper is what gets blurred
+  const glassOn = () => !!(settings.visionCard || {}).glass;
+  const opts = () => ({ ...look, ...(moving ? { skin: 'glass' } : {}), w, h, settings, picture: bgPicture || (glassOn() ? wallPic : null), dim, crop, glass: glassOn() });
   const motion = { start: -Infinity, raf: 0 };
   const seconds = () => (performance.now() - motion.start) / 1000;
   const draw = () => { if (canvas.isConnected || !contentEl.isConnected) spec.draw(canvas, moving ? { ...opts(), progress: chartProgress(seconds()) } : opts()); };
@@ -1066,6 +1108,12 @@ function vcDialog(modal, contentEl, spec) {
   const controls = side.createDiv({ cls: 'tvj-vc-controls' });
   vcCardRow(modal, controls, spec.card, spec.third);
   vcSeg(controls, 'Size', Object.entries(VC_SIZES).map(([k, [, , name]]) => [k, name]), look.size, (v) => vcKeep(modal, { size: v }));
+  vcGlassRow(controls, settings, (on) => vcKeep(modal, { glass: on }));
+  if (!hasBg && plugin && plugin.wallpaperUrl && !plugin.wallVideoUrl && typeof Image === 'function') {
+    const img = new Image();
+    img.onload = () => { wallPic = img; if (canvas.isConnected && glassOn()) draw(); };
+    img.src = plugin.wallpaperUrl;
+  }
   if (spec.rows) spec.rows(controls, look);
 
   let cropBtn = null, cropBadge = null, syncExtra = () => {};
