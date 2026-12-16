@@ -301,6 +301,10 @@ const WALL_PRESETS = [
 ];
 /** The background a saved choice stands for: '' (none, or your own picture) stays '', one that no longer ships falls back to Ridge. */
 function wallPresetKey(key) { return !key ? '' : WALL_PRESETS.some((w) => w.key === key) ? key : 'ridge'; }
+/** The backgrounds are their own download (an Obsidian store install carries no pictures): this folder at the top of the vault,
+ *  unzipped from the page below. A copy inside the plugin (art/wall, a build installed from source) comes first. */
+const WALL_FOLDER = 'Vision Backgrounds';
+const WALL_DOWNLOAD_URL = 'https://github.com/DanSoDumb/vision-obsidian/releases/tag/backgrounds';
 const WALLPAPER_DIMS = [[0, 'Original'], [30, 'Bright'], [55, 'Balanced'], [75, 'Dim'], [88, 'Faint']];
 /** How strongly the theme's colour washes over the background, in %: 0 is the picture as it is. A theme with its own picture
  *  has its own strength until you choose one other than Balanced. */

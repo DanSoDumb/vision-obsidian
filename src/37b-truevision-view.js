@@ -62,7 +62,8 @@ class TrueVisionView extends ItemView {
     // its own title in the page, which scrolls away: the one in the sticky bar lay over the levels
     if (isLiquid()) {
       root.addClass('tvj-lq-page');
-      lqPageHead(root, 'TrueVision', new Date().toLocaleDateString(LANG === 'vi' ? 'vi-VN' : 'en-GB', { weekday: 'long', day: 'numeric', month: 'long' }));
+      root.addClass('tvj-tv-page'); // no heading of its own: the top wordmark reads "true VISION" here (styles.css)
+      lqPageHead(root, '', new Date().toLocaleDateString(LANG === 'vi' ? 'vi-VN' : 'en-GB', { weekday: 'long', day: 'numeric', month: 'long' }));
     }
     if (!this.ready()) {
       root.createDiv({ cls: 'tvj-card tvj-empty' }).createEl('p', { cls: 'tvj-muted', text: 'Add the TrueVision server and key in Settings.' });
@@ -187,7 +188,7 @@ class TrueVisionView extends ItemView {
     }
   }
 
-  /** The brief: what kind of day the book describes, the price map, the plans, the dealers' force, volatility, combos and a checklist. */
+  /** The brief: what kind of day the book describes, the pivot and targets, the price map, the dealers' force and volatility. */
   optBrief(root, b, c) {
     const br = tvBrief(b), d = b.opt;
     if (!br) { root.createEl('p', { cls: 'tvj-muted', text: tx('TrueVision has nothing for this yet.') }); return; }
@@ -196,13 +197,7 @@ class TrueVisionView extends ItemView {
     const chips = hero.createDiv({ cls: 'vk-tvb-chips' });
     vkChip(chips, tx(br.regime.kind === 'short' ? 'Short gamma' : br.regime.kind === 'long' ? 'Long gamma' : 'Zero gamma'), br.regime.kind === 'short' ? 'lose' : br.regime.kind === 'long' ? 'gain' : '');
     vkChip(chips, tx(br.narrative.kind === 'wide' ? 'Wide session' : br.narrative.kind === 'narrow' ? 'Narrow session' : 'Mixed session'));
-    vkChip(chips, `${tx('Model')} ${br.model}`);
-    const bias = hero.createDiv({ cls: 'vk-tvb-bias' });
-    bias.createSpan({ cls: 'vk-tvb-biasword', text: `${tx(br.bias.side === 'follow' ? 'Follow' : br.bias.side === 'fade' ? 'Fade' : 'Wait')}${br.bias.lean === 'down' ? ' ↓' : ''}` });
-    const pips = bias.createSpan({ cls: 'vk-tv-strength', attr: { role: 'img', 'aria-label': `${tx('strength')} ${br.bias.strength}/3` } });
-    for (let k = 1; k <= 3; k++) pips.createSpan({ cls: k <= br.bias.strength ? 'is-on' : '' });
-    bias.createSpan({ cls: 'vk-tvb-biassub', text: `${tx('strength')} ${br.bias.strength}/3` });
-    const why = [...br.regime.why, ...br.narrative.why, ...br.bias.why];
+    const why = [...br.regime.why, ...br.narrative.why];
     if (why.length) {
       const det = hero.createEl('details', { cls: 'vk-tvb-why' });
       det.createEl('summary', { text: tx('Why this reading') });
@@ -210,48 +205,29 @@ class TrueVisionView extends ItemView {
       for (const w of why) ul.createEl('li', { text: w });
     }
 
+    const card = vkCard(root, { label: tx('Pivot and targets'), chip: { text: br.unit }, cls: 'vk-tvb-targets' });
+    const prices = card.createDiv({ cls: 'vk-tvb-prices' });
+    for (const [label, list] of [['Targets below', br.down], ['Pivot', br.pivot === null ? [] : [br.pivot]], ['Targets above', br.up]]) {
+      const cell = prices.createDiv({ cls: 'vk-tvb-price' });
+      vkLabel(cell, tx(label));
+      if (!list.length) cell.createSpan({ cls: 'vk-tvb-pnum', text: '—' });
+      for (const x of list) {
+        const item = cell.createDiv({ cls: 'vk-tvb-target' });
+        item.createSpan({ cls: 'vk-tvb-pnum', text: tvPx(x.price) });
+        item.createSpan({ cls: 'vk-tvb-tname', text: x.name });
+        item.createSpan({ cls: 'vk-note', text: x.why });
+      }
+    }
+
     const map = vkCard(root, { label: tx('Price map'), chip: { text: br.unit }, cls: 'vk-tvb-mapcard' });
     tvPriceMap(map, br);
     if (br.em && br.em.low != null) map.createDiv({ cls: 'vk-note', text: bt('Shaded: the expected move, ±{a} points (about 1σ).', { a: br.emPts }) });
-
-    if (br.plans.length) {
-      vkListHead(root, tx('Plans'));
-      const grid = root.createDiv({ cls: 'vk-tvb-plans' });
-      for (const p of br.plans) {
-        const card = vkCard(grid, { label: p.title, chip: { text: tx(p.dir > 0 ? 'buy' : 'sell'), tone: p.dir > 0 ? 'gain' : 'lose' }, cls: 'vk-tvb-plan' });
-        card.createDiv({ cls: 'vk-tvb-when', text: p.when });
-        const prices = card.createDiv({ cls: 'vk-tvb-prices' });
-        for (const [label, v] of [['Entry', p.entry], ['Target', p.target], ['Stop', p.stop]]) {
-          const cell = prices.createDiv({ cls: 'vk-tvb-price' });
-          vkLabel(cell, tx(label));
-          cell.createSpan({ cls: 'vk-tvb-pnum', text: tvPx(v) });
-        }
-        if (p.rr) card.createDiv({ cls: 'vk-tvb-rr', text: `R:R ${p.rr}` });
-        card.createDiv({ cls: 'vk-note', text: `${tx('Wrong if')}: ${p.wrong}` });
-      }
-    }
 
     const force = vkCard(root, { label: tx('Dealer force'), cls: 'vk-tvb-forcecard' });
     this.forceGauges(force, d.totals, d.regime.sign === 'negative');
 
     const vol = vkCard(root, { label: tx('Volatility'), cls: 'vk-tvb-volcard' });
     this.volStrip(vol, d);
-
-    if (br.combos.length) {
-      vkListHead(root, tx('Combos'));
-      const box = root.createDiv({ cls: 'vk-tvb-combos' });
-      for (const k of br.combos) {
-        const row = vkCard(box, { cls: 'vk-tvb-combo' });
-        row.createDiv({ cls: 'vk-tvb-cwhen', text: k.when });
-        row.createDiv({ cls: 'vk-note', text: k.then });
-      }
-    }
-    if (br.checklist.length) {
-      const det = root.createEl('details', { cls: 'vk-tvb-check' });
-      det.createEl('summary', { text: tx('Check on the chart') });
-      const ul = det.createEl('ul');
-      for (const it of br.checklist) ul.createEl('li', { text: it });
-    }
   }
 
   /** IV rank on a track (with the percentile as a tick), the term's shape and skew, and constant-maturity IV as five dots. */

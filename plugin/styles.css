@@ -4424,17 +4424,11 @@ body[data-tvj-look="liquid"] .vk-tvb-chart svg { display: block; max-width: 100%
 body[data-tvj-look="liquid"] .vk-tvb-hero { gap: 12px; }
 body[data-tvj-look="liquid"] .vk-tvb-headline { margin: 0; font-family: var(--tvj-display); font-size: clamp(21px, 3.2cqw, 30px); font-weight: 600; line-height: 1.22; letter-spacing: -0.012em; color: var(--tvj-text); text-wrap: balance; }
 body[data-tvj-look="liquid"] .vk-tvb-chips { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
-body[data-tvj-look="liquid"] .vk-tvb-bias { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
-body[data-tvj-look="liquid"] .vk-tvb-biasword { font-family: var(--tvj-display); font-size: 20px; font-weight: 600; letter-spacing: -0.01em; }
-body[data-tvj-look="liquid"] .vk-tvb-biassub { font-family: var(--vk-mono); font-size: 10.5px; letter-spacing: 0.1em; text-transform: uppercase; color: var(--vk-muted); }
-body[data-tvj-look="liquid"] .vk-tvb-bias .vk-tv-strength span { width: 9px; height: 9px; }
-body[data-tvj-look="liquid"] .vk-tvb-why summary, body[data-tvj-look="liquid"] .vk-tvb-check summary, body[data-tvj-look="liquid"] .vk-tvb-numbers summary { display: flex; align-items: center; gap: 10px; min-height: 44px; cursor: pointer; list-style: none; font-family: var(--vk-mono); font-size: 11px; letter-spacing: 0.12em; text-transform: uppercase; color: var(--vk-muted); }
-body[data-tvj-look="liquid"] .vk-tvb-why summary::-webkit-details-marker, body[data-tvj-look="liquid"] .vk-tvb-check summary::-webkit-details-marker, body[data-tvj-look="liquid"] .vk-tvb-numbers summary::-webkit-details-marker { display: none; }
-body[data-tvj-look="liquid"] .vk-tvb-why summary::before, body[data-tvj-look="liquid"] .vk-tvb-check summary::before, body[data-tvj-look="liquid"] .vk-tvb-numbers summary::before { content: "+"; width: 14px; text-align: center; }
+body[data-tvj-look="liquid"] .vk-tvb-why summary, body[data-tvj-look="liquid"] .vk-tvb-numbers summary { display: flex; align-items: center; gap: 10px; min-height: 44px; cursor: pointer; list-style: none; font-family: var(--vk-mono); font-size: 11px; letter-spacing: 0.12em; text-transform: uppercase; color: var(--vk-muted); }
+body[data-tvj-look="liquid"] .vk-tvb-why summary::-webkit-details-marker, body[data-tvj-look="liquid"] .vk-tvb-numbers summary::-webkit-details-marker { display: none; }
+body[data-tvj-look="liquid"] .vk-tvb-why summary::before, body[data-tvj-look="liquid"] .vk-tvb-numbers summary::before { content: "+"; width: 14px; text-align: center; }
 body[data-tvj-look="liquid"] details[open] > summary::before { content: "−"; }
-body[data-tvj-look="liquid"] .vk-tvb-why ul, body[data-tvj-look="liquid"] .vk-tvb-check ul { margin: 0 0 8px; padding-left: 18px; display: flex; flex-direction: column; gap: 8px; font-size: 13px; line-height: 1.4; color: var(--vk-muted); }
-body[data-tvj-look="liquid"] .vk-tvb-check { padding: 0 24px; border-radius: 28px; background: color-mix(in srgb, var(--tvj-card) 72%, transparent); }
-body[data-tvj-look="liquid"] .vk-tvb-check ul { padding-bottom: 14px; }
+body[data-tvj-look="liquid"] .vk-tvb-why ul { margin: 0 0 8px; padding-left: 18px; display: flex; flex-direction: column; gap: 8px; font-size: 13px; line-height: 1.4; color: var(--vk-muted); }
 body[data-tvj-look="liquid"] .vk-tvb-numbers { border-top: 1px solid var(--vk-hair); }
 /* the price map */
 body[data-tvj-look="liquid"] .vk-tvb-band { fill: color-mix(in srgb, var(--tvj-text) 6%, transparent); }
@@ -4467,15 +4461,9 @@ body[data-tvj-look="liquid"] .vk-tvb-keyline { stroke: color-mix(in srgb, var(--
 body[data-tvj-look="liquid"] .vk-tvb-tag { font-size: 11px; font-weight: 600; fill: var(--tvj-text); paint-order: stroke; stroke: var(--tvj-card); stroke-width: 4px; stroke-linejoin: round; }
 body[data-tvj-look="liquid"] .vk-tvb-tag.is-spot { font-weight: 700; }
 /* plans */
-body[data-tvj-look="liquid"] .vk-tvb-plans { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 250px), 1fr)); gap: 14px; }
-body[data-tvj-look="liquid"] .vk-tvb-when { font-size: 13px; line-height: 1.4; color: var(--tvj-text); }
 body[data-tvj-look="liquid"] .vk-tvb-prices { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
 body[data-tvj-look="liquid"] .vk-tvb-price { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
 body[data-tvj-look="liquid"] .vk-tvb-pnum { font-family: var(--vk-mono); font-size: 14px; font-weight: 500; font-variant-numeric: tabular-nums; white-space: nowrap; }
-body[data-tvj-look="liquid"] .vk-tvb-rr { font-family: var(--vk-mono); font-size: 11px; letter-spacing: 0.1em; color: var(--vk-muted); }
-body[data-tvj-look="liquid"] .vk-tvb-combos { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 280px), 1fr)); gap: 14px; }
-body[data-tvj-look="liquid"] .vk-tvb-combo { gap: 8px; }
-body[data-tvj-look="liquid"] .vk-tvb-cwhen { font-family: var(--tvj-display); font-size: 16px; font-weight: 600; letter-spacing: -0.005em; }
 /* dot gauges: dealer force, hedging, IV rank */
 body[data-tvj-look="liquid"] .vk-tvb-force { display: flex; flex-direction: column; }
 body[data-tvj-look="liquid"] .vk-tvb-frow, body[data-tvj-look="liquid"] .vk-tvb-vrow { display: grid; grid-template-columns: minmax(0, 1fr) 220px 84px; align-items: center; column-gap: 16px; min-height: 52px; padding: 6px 0; border-top: 1px solid var(--vk-hair); }
@@ -4520,7 +4508,6 @@ body[data-tvj-look="liquid"] .vk-tvo-line .vk-tvo-path.is-atm { stroke-width: 2.
   body[data-tvj-look="liquid"] .vk-tvb-hpx { display: none; }
   body[data-tvj-look="liquid"] .vk-tvb-prices { gap: 6px; }
   body[data-tvj-look="liquid"] .vk-tvb-pnum { font-size: 13px; }
-  body[data-tvj-look="liquid"] .vk-tvb-check { padding: 0 18px; }
 }
 
 /* hover tips match the side rail's names */
@@ -4706,8 +4693,8 @@ body.tvj-lq-frame.tvj-wallpaper:not(.tvj-wallraw)[data-tvj-wall-top='bright'] .w
 .tvj-wrapped-fill { height: 100%; background: currentColor; transform: scaleX(0); transform-origin: left; }
 .tvj-wrapped-top { position: absolute; z-index: 3; top: 22px; left: 12px; right: 12px; display: flex; align-items: center; justify-content: space-between; gap: 10px; padding-left: 4px; font-family: var(--w-mono); font-size: 11px; letter-spacing: 0.14em; text-transform: uppercase; }
 .tvj-wrapped-top-left, .tvj-wrapped-top-right { display: flex; align-items: center; gap: 8px; min-width: 0; }
-.tvj-wrapped-weeknav { display: inline-flex; align-items: center; gap: 4px; padding: 2px 6px; border: 1px solid color-mix(in srgb, currentColor 22%, transparent); border-radius: 999px; background: color-mix(in srgb, currentColor 5%, transparent); }
-.tvj-wrapped-weeklbl { font-size: 11px; letter-spacing: 0.1em; opacity: 0.85; padding: 0 4px; white-space: nowrap; }
+.tvj-wrapped-monthnav { display: inline-flex; align-items: center; gap: 4px; padding: 2px 6px; border: 1px solid color-mix(in srgb, currentColor 22%, transparent); border-radius: 999px; background: color-mix(in srgb, currentColor 5%, transparent); }
+.tvj-wrapped-monthlbl { font-size: 11px; letter-spacing: 0.1em; opacity: 0.85; padding: 0 4px; white-space: nowrap; }
 .tvj-wrapped button { border-radius: 0; box-shadow: none; color: inherit; font: inherit; cursor: pointer; }
 .tvj-wrapped .tvj-wrapped-icon { width: 32px; height: 32px; padding: 0; border: 0; border-radius: 999px; background: transparent; display: inline-flex; align-items: center; justify-content: center; opacity: 0.85; }
 .tvj-wrapped .tvj-wrapped-icon:hover:not(:disabled) { opacity: 1; background: color-mix(in srgb, currentColor 14%, transparent); }
@@ -4716,16 +4703,18 @@ body.tvj-lq-frame.tvj-wallpaper:not(.tvj-wallraw)[data-tvj-wall-top='bright'] .w
 .tvj-wrapped .tvj-wrapped-share-pill:hover { background: color-mix(in srgb, currentColor 18%, transparent); }
 .tvj-wrapped .tvj-wrapped-share-ic svg { width: 13px; height: 13px; display: block; }
 .tvj-wrapped .tvj-wrapped-close { width: 40px; height: 40px; padding: 0; border: 0; border-radius: 999px; background: transparent; box-shadow: none; color: inherit; font-size: 26px; line-height: 1; }
-.tvj-wrapped-track { flex: 1; min-height: 0; display: flex; overflow-x: auto; overflow-y: hidden; scroll-snap-type: x mandatory; scrollbar-width: none; overscroll-behavior: contain; }
-.tvj-wrapped-track::-webkit-scrollbar { display: none; }
-.tvj-wrapped-track.is-moving { scroll-snap-type: none; }
-.tvj-wrapped-card { position: relative; flex: 0 0 100%; width: 100%; min-width: 0; scroll-snap-align: start; scroll-snap-stop: always; color: var(--w-fg); overflow: hidden; }
+.tvj-wrapped-track { position: relative; flex: 1; min-height: 0; overflow: hidden; touch-action: pan-y; }
+.tvj-wrapped-card { position: absolute; inset: 0; visibility: hidden; color: var(--w-fg); overflow: hidden; }
+.tvj-wrapped-card.is-under { visibility: visible; z-index: 1; }
+.tvj-wrapped-card.is-on { visibility: visible; z-index: 2; }
 .tvj-wrapped-field { position: absolute; inset: 0; background: radial-gradient(circle at 82% 22%, var(--w-glow, rgba(90,212,154,0.18)), transparent 58%), var(--w-bg); overflow: hidden; }
+.tvj-wrapped-card.is-art .tvj-wrapped-field { background: var(--w-bg); }
+.tvj-wrapped-art { position: absolute; inset: 0; display: block; width: 100%; height: 100%; object-fit: contain; }
 .tvj-wrapped-rings { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
 .tvj-wrapped-ring { fill: none; stroke: currentColor; stroke-opacity: 0.08; stroke-width: 1.2; vector-effect: non-scaling-stroke; }
 .tvj-wrapped-ghost { position: absolute; top: 10vh; right: clamp(16px, 5vw, 72px); font-family: var(--tvj-display); font-size: clamp(96px, 24vw, 280px); font-weight: 800; line-height: 0.85; letter-spacing: -0.05em; opacity: 0.065; pointer-events: none; user-select: none; }
 .tvj-wrapped-body { position: relative; box-sizing: border-box; height: 100%; display: flex; flex-direction: column; justify-content: flex-end; gap: 14px; padding: 96px clamp(44px, 7vw, 96px) clamp(28px, 6vh, 64px); min-width: 0; }
-.tvj-wrapped-card:is(.is-persona, .is-setup, .is-rhythm) .tvj-wrapped-body { justify-content: center; }
+.tvj-wrapped-card:is(.is-persona, .is-setup) .tvj-wrapped-body { justify-content: center; }
 .tvj-wrapped-arrow { position: absolute; z-index: 4; top: 50%; transform: translateY(-50%); width: 42px; height: 42px; padding: 0; border: 1px solid color-mix(in srgb, currentColor 20%, transparent); border-radius: 999px !important; background: color-mix(in srgb, var(--w-bg, #0b0d12) 45%, transparent); backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px); display: inline-flex; align-items: center; justify-content: center; opacity: 0.55; transition: opacity 0.2s ease, background 0.2s ease; }
 .tvj-wrapped-arrow.is-prev { left: 16px; }
 .tvj-wrapped-arrow.is-next { right: 16px; }
@@ -4747,14 +4736,6 @@ body.tvj-lq-frame.tvj-wallpaper:not(.tvj-wallraw)[data-tvj-wall-top='bright'] .w
 .tvj-wrapped-head { margin: 0; font-family: var(--w-mono); font-size: clamp(18px, 2.5vw, 32px); font-weight: 500; letter-spacing: 0.12em; text-transform: uppercase; line-height: 1.25; color: inherit; }
 .tvj-wrapped-head em { font-family: var(--tvj-display); font-style: italic; font-weight: 300; text-transform: none; letter-spacing: -0.02em; opacity: 0.92; }
 .tvj-wrapped-sub { font-size: clamp(15px, 1.9vw, 21px); line-height: 1.42; max-width: 50ch; opacity: 0.88; }
-.tvj-wrapped-bars { display: grid; grid-template-columns: repeat(auto-fit, minmax(64px, 1fr)); gap: 12px; align-items: end; max-width: 720px; margin: 8px 0 4px; }
-.tvj-wrapped-barcol { display: flex; flex-direction: column; align-items: center; gap: 6px; min-width: 0; }
-.tvj-wrapped-barwrap { width: 100%; height: min(22vh, 170px); display: flex; align-items: flex-end; justify-content: center; padding: 0 6px; border-bottom: 1px solid color-mix(in srgb, currentColor 22%, transparent); }
-.tvj-wrapped-pillar { width: 100%; max-width: 56px; height: var(--h, 20%); border-radius: 8px 8px 0 0; background: currentColor; opacity: 0.88; transform-origin: bottom; }
-.tvj-wrapped-barcol.is-down .tvj-wrapped-pillar { opacity: 0.36; }
-.tvj-wrapped-barcol.is-even .tvj-wrapped-pillar { opacity: 0.55; }
-.tvj-wrapped-barval { font-family: var(--w-mono); font-size: 11px; letter-spacing: 0.04em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
-.tvj-wrapped-barlbl { font-family: var(--w-mono); font-size: 10px; letter-spacing: 0.12em; text-transform: uppercase; opacity: 0.65; }
 .tvj-wrapped-bento { display: grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); gap: 10px; max-width: 760px; margin-top: 6px; }
 .tvj-wrapped-tile { padding: 12px 14px; border: 1px solid color-mix(in srgb, currentColor 18%, transparent); border-radius: 14px; background: color-mix(in srgb, currentColor 5%, transparent); display: flex; flex-direction: column; gap: 4px; min-width: 0; }
 .tvj-wrapped-tile-lbl { font-family: var(--w-mono); font-size: 11px; letter-spacing: 0.12em; text-transform: uppercase; opacity: 0.68; }
@@ -6349,6 +6330,9 @@ body[data-tvj-look='liquid'] .tvj-soft, body[data-tvj-look='liquid'] .tvj-soft *
 .tvj-lq-home .tvj-vh-tick.is-loss:is(*, #_) { margin: var(--th, 20px) 0 0 0 !important; transform-origin: top center; border-radius: 0 0 2px 2px !important; background: color-mix(in srgb, var(--tvj-text) 30%, transparent) !important; }
 .tvj-lq-home .tvj-vh-tick:is(*, #_) { height: var(--th, 20px) !important; min-height: 0 !important; max-height: none !important; }
 .tvj-lq-home .tvj-vh-tick.is-be:is(*, #_) { transform-origin: center; }
+/* each trade owns its whole column (and half the gap either side), so a tiny bar is as easy to hover as a tall one */
+.tvj-lq-home .tvj-vh-ruler-bars:is(*, #_) { clip-path: inset(-8px -2px); }
+.tvj-lq-home .tvj-vh-tick:is(*, #_)::after { content: ''; position: absolute; left: -1.5px; right: -1.5px; top: -68px; bottom: -68px; }
 @media (max-width: 759px) {
   .tvj-lq-home .tvj-vh-ruler-bars:is(*, #_) { height: 52px; }
   .tvj-lq-home .tvj-vh-tick:is(*, #_) { height: calc(var(--th, 20px) * 0.72) !important; }
@@ -6489,6 +6473,10 @@ body[data-tvj-look='liquid'] .modal.tvj-modal.tvj-import-tj-modal { width: min(5
   .tvj-modal .tvj-vc-row .tvj-seg button { flex: 1 1 0; justify-content: center; min-height: 44px; }
   body[data-tvj-look] .modal.tvj-modal.tvj-flex-modal .tvj-vc-actions button:not(.tvj-vc-more-btn), body[data-tvj-look] .modal.tvj-modal.tvj-flex-modal .tvj-tabs.tvj-share-scopes > .tvj-tab { flex: 1 1 0; min-height: 44px; }
   .tvj-vc-note { font-size: 12px; }
+  /* taps at least 44px on phones: the more, remove, pill and sound buttons are 30-36px on desktop */
+  .tvj-vc-more-btn, .tvj-vc-rm-btn { width: 44px; height: 44px; }
+  body[data-tvj-look='liquid'] .tvj-vc-stage-pill, body[data-tvj-look='liquid'] .tvj-vc-sound-btn { height: 44px; }
+  body[data-tvj-look='liquid'] .tvj-vc-sound-btn { width: 44px; }
 }
 
 /* ==== Music: a full-screen player, the song on the left and lyrics or the library on the right; ink on black, glass only for the two small pills (Inter, Inter Tight, Geist Mono) ==== */
@@ -6735,6 +6723,9 @@ body.tvj-lq-frame .vk-dock button.vk-dock-music-toggle .vk-dock-icon svg { width
 .tvj-lq-journal .tvj-lq-row:hover { transform: none; background: color-mix(in srgb, var(--tvj-text) 5%, transparent); }
 .tvj-lq-journal .tvj-lq-row-pnl { font-weight: 400; }
 .tvj-lq-journal .tvj-lq-row-setup, .tvj-lq-journal .tvj-lq-row-r { font-family: var(--vh-mono); font-size: 0.68em; letter-spacing: 0.08em; text-transform: uppercase; }
+/* entry → exit · SL · TP: one quiet mono line under a row, or first in a card's foot; ellipsis, never wrapped */
+.tvj-lq-journal .tvj-lq-row { flex-wrap: wrap; }
+.tvj-lq-journal .tvj-lq-prices { flex: 0 0 100%; order: 99; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-family: var(--vh-mono, ui-monospace, monospace); font-size: 10.5px; letter-spacing: 0; text-transform: none; color: var(--text-muted); font-variant-numeric: tabular-nums; }
 /* analytics: a tinted canvas, the section headline in light weight, tiles and cards frosted, hairline meters */
 .tvj-lq-page:has(.tvj-lq-an-tabs) { min-height: 100%; background: radial-gradient(120% 70% at 12% -10%, color-mix(in srgb, var(--tvj-accent) 22%, transparent), transparent 60%), radial-gradient(90% 60% at 100% 100%, color-mix(in srgb, var(--tvj-accent) 14%, transparent), transparent 65%); }
 .tvj-lq-an-tagline { text-align: left; font-family: var(--vh-mono); font-size: 10.5px; font-weight: 500; letter-spacing: 0.18em; text-transform: uppercase; animation: lq-vision-text 0.88s var(--vh-slow) backwards; }
@@ -10669,6 +10660,12 @@ body.is-mobile.tvj-lq-frame[data-tvj-look='liquid'] .workspace-drawer .view-cont
   /* phone taps reach 44px: the trade row's text links, the Trade Gate gear, the setup choices and a tag's remove cross */
   body.tvj-lq-frame[data-tvj-look='liquid'] button.tvj-lq-act-link { font-size: 11px; }
   body.tvj-lq-frame[data-tvj-look='liquid'] button.tvj-lq-act-link::before { content: ''; position: absolute; inset: -13px -5px; }
+  /* the trade page's micro-labels keep to the phone floor of 10.5px */
+  body.tvj-lq-frame[data-tvj-look='liquid'] .tvj-lq-to :is(.tvj-lq-to-tile-label, .tvj-lq-to-eyebrow, .tvj-lq-to-row-label, .tvj-lq-to-date) { font-size: 10.5px; }
+  /* and its text actions and plan toggles reach 44px to tap */
+  body.tvj-lq-frame[data-tvj-look='liquid'] .tvj-lq-to :is(button.tvj-lq-to-act, button.tvj-lq-to-plan) { position: relative; }
+  body.tvj-lq-frame[data-tvj-look='liquid'] .tvj-lq-to button.tvj-lq-to-act::before { content: ''; position: absolute; inset: -13px -5px; }
+  body.tvj-lq-frame[data-tvj-look='liquid'] .tvj-lq-to button.tvj-lq-to-plan::before { content: ''; position: absolute; inset: -8px -2px; }
   body.tvj-lq-frame[data-tvj-look='liquid'] .tvj-gate-cfg-btn:is(*, #_) { position: relative; }
   body.tvj-lq-frame[data-tvj-look='liquid'] .tvj-gate-cfg-btn::before { content: ''; position: absolute; inset: -9px 0; }
   body.tvj-lq-frame #tvj-setup :is(.tvj-setup-choice, .tvj-setup-nav button):is(*, #_) { min-height: 44px; }
@@ -10934,3 +10931,11 @@ body[data-tvj-look='liquid'] {
   --lq-rim: 0 0 #0000 !important;
 }
 body[data-tvj-look='liquid'] :is(.tvj-tile, .tvj-account-card, .tvj-glance-card, .tvj-grid-2 > .tvj-card, .tvj-lq-home-hero):is(*, #_)::after { content: none; }
+
+/* TrueVision: a small "true" hung on the left of VISION, out of the flow so the wordmark stays dead centre */
+body[data-tvj-look='liquid'] .tvj-tv-page .tvj-head .tvj-liquid-mark { position: relative; }
+body[data-tvj-look='liquid'] .tvj-tv-page .tvj-head .tvj-liquid-mark::before { content: '(true)'; position: absolute; right: 100%; bottom: 0.15em; margin-right: 2px; font-family: var(--vk-mono, 'Geist Mono', monospace); font-size: 11px; font-weight: 500; line-height: 1; letter-spacing: -0.01em; text-transform: none; white-space: nowrap; color: var(--tvj-text); opacity: 0.6; }
+body[data-tvj-look="liquid"] .vk-tvb-targets .vk-tvb-price { align-items: flex-start; gap: 14px; }
+body[data-tvj-look="liquid"] .vk-tvb-target { display: flex; flex-direction: column; gap: 2px; }
+body[data-tvj-look="liquid"] .vk-tvb-tname { font-size: 12px; font-weight: 600; color: var(--tvj-text); }
+@media (max-width: 600px) { body[data-tvj-look="liquid"] .vk-tvb-targets .vk-tvb-prices { grid-template-columns: minmax(0, 1fr); gap: 18px; } }

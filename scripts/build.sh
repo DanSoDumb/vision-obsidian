@@ -34,6 +34,14 @@ for f in dist/vision/art/wall/*.jpg(N) dist/vision/art/wall/thumb/*.jpg(N); do
   k=${${f:t:r}%-grey}
   (( ${WALL_SHIP[(Ie)$k]} )) || rm -f "$f"
 done
+# The pictures are their own download, not part of the plugin (the Obsidian store only fetches main.js, manifest.json and
+# styles.css): dist/vision-backgrounds.zip holds the "Vision Backgrounds" folder people put in their vault (WALL_FOLDER)
+rm -rf "dist/Vision Backgrounds" dist/vision-backgrounds.zip
+mv dist/vision/art/wall "dist/Vision Backgrounds"
+rmdir dist/vision/art
+printf '%s\n' 'Put the whole "Vision Backgrounds" folder at the top of your Obsidian vault, then pick one in Vision: Style, Background.' \
+  'Kéo cả thư mục "Vision Backgrounds" vào thư mục gốc của vault, rồi chọn hình trong Vision.' 'Photos from Unsplash.' > "dist/Vision Backgrounds/READ ME.txt"
+(cd dist && zip -qrX vision-backgrounds.zip "Vision Backgrounds")
 python3 - <<'PY2'
 import base64, json, os, re
 def lock(path, look, sibling):

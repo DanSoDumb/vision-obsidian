@@ -188,29 +188,103 @@ function setupsOf(fm) {
 // Ready-made setups and mistakes for the review's tagging step, so a trade can be tagged without typing names first.
 // Settings → Ready-made tags can replace them (settings.tagPresets = { setups, mistakes }). The names are what gets
 // written to the trade notes, so they are never translated.
+/** Futures tick sizes: how fine each contract's price moves (and so how many decimals it is quoted with). */
+const TICK_SIZES = { NQ: 0.25, MNQ: 0.25, ES: 0.25, MES: 0.25, RTY: 0.1, M2K: 0.1, YM: 1, MYM: 1, GC: 0.1, MGC: 0.1, CL: 0.01, MCL: 0.01, SI: 0.005 };
+const FX_CODES = 'USD EUR GBP JPY CHF AUD NZD CAD SGD HKD NOK SEK DKK MXN ZAR TRY PLN CNH CZK HUF'.split(' ');
+const CFD_TWO_DECIMALS = /^(XAU|NAS100|US100|USTEC|NDX|SP500|US500|SPX|US30|DJ30|DJI|GER40|GER30|DE40|DE30|DAX|UK100|FTSE|JP225|NIKKEI|HK50|AUS200|FRA40|EU50|US2000|BTC|ETH|SOL|XRP|LTC|DOGE|BNB|ADA)/;
+
+/** 'jpy' for a yen pair, 'fx' for any other FX pair (CFD market, two currency codes), else ''. */
+function fxKind(t) {
+  const sym = String((t && t.symbol) || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
+  if (!t || t.market !== 'cfd' || sym.length < 6 || sym.length > 9 || !FX_CODES.includes(sym.slice(0, 3)) || !FX_CODES.includes(sym.slice(3, 6))) return '';
+  return sym.slice(0, 6).includes('JPY') ? 'jpy' : 'fx';
+}
+
+/** How many decimals this trade's instrument is quoted with, or null when it is not known: futures from the tick size
+ *  of the contract (NQ 2, YM 0, GC 1, SI 3); CFDs by kind (FX pairs 5, JPY pairs 3, gold/indices/crypto 2, silver 3). */
+function priceDigits(t) {
+  const sym = String((t && t.symbol) || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
+  if (!sym) return null;
+  if (t.market === 'cfd') {
+    if (/^XAG/.test(sym)) return 3;
+    if (CFD_TWO_DECIMALS.test(sym)) return 2;
+    const fx = fxKind(t);
+    return fx === 'jpy' ? 3 : fx ? 5 : null;
+  }
+  const tick = [sym, sym.replace(/\d+$/, ''), sym.replace(/[FGHJKMNQUVXZ]\d{1,2}$/, '')].map((k) => TICK_SIZES[k]).find(Boolean);
+  return tick ? (String(tick).split('.')[1] || '').length : null;
+}
+
 /** A price as people read it: futures and stocks to two decimals (an average of several fills is 29,640.92, not
- *  29,640.916667), small FX prices to five. */
-function tickPrice(v) {
+ *  29,640.916667), small FX prices to five. Give the trade as `t` and the price keeps its instrument's own decimals
+ *  (EURUSD 1.08500, USDJPY 151.234, NQ 21,460.25, YM 39,512). */
+function tickPrice(v, t) {
   const n = Number(v);
+  const d = t ? priceDigits(t) : null;
+  if (d !== null) return n.toLocaleString('en-US', { minimumFractionDigits: d, maximumFractionDigits: d });
   return n.toLocaleString('en-US', { maximumFractionDigits: Math.abs(n) >= 100 ? 2 : 5 });
 }
 
-/** A price as the trade list shows it: at most two decimals, so an average of several fills reads 28190.54, not
- *  28190.53947368421 (the note keeps the exact number). */
-function shownPrice(v) {
+/** A price as the trade lists show it: the same as everywhere else (thousands separators, the instrument's decimals),
+ *  so an average of several fills reads 28,190.54, not 28190.53947368421 (the note keeps the exact number). */
+function shownPrice(v, t) {
   const n = Number(v);
-  return Number.isFinite(n) ? String(Number(n.toFixed(2))) : String(v ?? '—');
+  return Number.isFinite(n) ? tickPrice(n, t) : String(v ?? '—');
 }
 
-/** A trade in one spec-sheet line, as a hardware maker labels a part: MNQ · SHORT · 23 CT · 28216 → 28236 · −1.05R.
+/** A partial fill as the note writes it ("10:55 · 1 @ 21460.25"), with its price read like every other price. */
+function legText(s, t) {
+  return String(s).replace(/@\s*(-?\d[\d.]*)\s*$/, (m, n) => (Number.isFinite(Number(n)) ? `@ ${tickPrice(n, t)}` : m));
+}
+
+/** The planned reward:risk of a trade, |target − entry| ÷ |entry − stop|, or null unless both levels are set on the
+ *  right sides (long: stop < entry < target; short: target < entry < stop). */
+function plannedRR(t) {
+  const e = Number(t.entry), s = Number(t.stop), g = Number(t.target);
+  if (t.stop == null || t.target == null || t.stop === '' || t.target === '' || ![e, s, g].every(Number.isFinite)) return null;
+  const ok = t.direction === 'short' ? g < e && e < s : s < e && e < g;
+  return ok ? Math.abs(g - e) / Math.abs(e - s) : null;
+}
+
+/** The move of a trade in the unit its instrument is quoted in: pips on FX pairs (0.0001, yen pairs 0.01), else points. */
+function moveUnit(t) {
+  const fx = fxKind(t);
+  return fx ? { name: 'pips', size: fx === 'jpy' ? 0.01 : 0.0001 } : { name: 'pts', size: 1 };
+}
+
+/** A trade's prices in one line for lists: "21,460.25 → 21,472.50 · SL 21,440.25 · TP 21,500.00". Empty for a P&L-only
+ *  trade or one without both prices; stop and target only when set. */
+function priceLine(t) {
+  const has = (v) => v !== null && v !== undefined && v !== '' && Number.isFinite(Number(v));
+  if (t.pnlOnly || !has(t.entry) || !has(t.exit)) return '';
+  const out = [`${tickPrice(t.entry, t)} → ${tickPrice(t.exit, t)}`];
+  if (has(t.stop)) out.push(`SL ${tickPrice(t.stop, t)}`);
+  if (has(t.target)) out.push(`TP ${tickPrice(t.target, t)}`);
+  return out.join(' · ');
+}
+
+/** A trade's size as it is said: futures give the count, CFDs name the unit (1 lot, 0.5 lots, 2 lots). */
+function sizeText(t) {
+  return `${t.qty}${t.market === 'cfd' ? (Number(t.qty) === 1 ? ' lot' : ' lots') : ''}`;
+}
+
+/** R as every trade screen writes it: a real minus (−1.25R), a plus on a gain, no sign on a zero. */
+function rLabel(r, digits = 2) {
+  const n = Number(r);
+  if (r === null || r === undefined || !Number.isFinite(n)) return '—';
+  const a = Number(Math.abs(n).toFixed(digits));
+  return `${a > 0 ? (n > 0 ? '+' : '−') : ''}${a.toFixed(digits)}R`;
+}
+
+/** A trade in one spec-sheet line, as a hardware maker labels a part: MNQ · SHORT · 23 CT · 28,216 → 28,236 · −1.05R.
  *  `side` is the direction as the screen says it (translated by the caller); `r` is the R multiple or null. */
 function specLine(t, r = null, side = t.direction) {
   const parts = [String(t.symbol || '—').toUpperCase(), String(side || '').toUpperCase()].filter(Boolean);
   if (!t.pnlOnly) {
-    if (Number(t.qty) > 0) parts.push(`${t.qty} CT`);
-    if (t.entry != null && t.exit != null && t.entry !== '' && t.exit !== '') parts.push(`${shownPrice(t.entry)} → ${shownPrice(t.exit)}`);
+    if (Number(t.qty) > 0) parts.push(t.market === 'cfd' ? sizeText(t).toUpperCase() : `${t.qty} CT`);
+    if (t.entry != null && t.exit != null && t.entry !== '' && t.exit !== '') parts.push(`${shownPrice(t.entry, t)} → ${shownPrice(t.exit, t)}`);
   }
-  if (r !== null && r !== undefined && Number.isFinite(Number(r))) parts.push(`${Number(r) < 0 ? '−' : '+'}${Math.abs(Number(r)).toFixed(2)}R`);
+  if (r !== null && r !== undefined && Number.isFinite(Number(r))) parts.push(rLabel(r));
   return parts.join(' · ');
 }
 

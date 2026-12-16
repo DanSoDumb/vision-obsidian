@@ -82,7 +82,7 @@ const VI = {
   'Quality': 'Chất lượng',
   'Caption': 'Chú thích',
   'Say something about this trade': 'Viết vài dòng về lệnh này',
-  'Asset': 'Loại tài sản', 'Commissions & fees': 'Phí & hoa hồng', 'Gross P&L': 'P&L gộp', 'Trade risk': 'Rủi ro lệnh', 'After a loss': 'Sau lệnh thua', 'Realized R': 'R thực tế', 'No setup yet': 'Chưa có setup', 'Clean score': 'Điểm sạch', 'Went off plan': 'Đi lệch kế hoạch', 'Psychology': 'Tâm lý', 'ticks per contract': 'tick mỗi hợp đồng', 'Open this session in the day review': 'Mở phiên này trong review ngày',
+  'Asset': 'Loại tài sản', 'Commissions & fees': 'Phí & hoa hồng', 'Gross P&L': 'P&L gộp', 'Trade risk': 'Rủi ro lệnh', 'After a loss': 'Sau lệnh thua', 'Realized R': 'R thực tế', 'No setup yet': 'Chưa có setup', 'Clean score': 'Điểm sạch', 'Went off plan': 'Đi lệch kế hoạch', 'Psychology': 'Tâm lý', 'ticks per contract': 'tick mỗi hợp đồng', 'pips': 'pip', 'pip': 'pip', 'Open this session in the day review': 'Mở phiên này trong review ngày',
   'Write screen diagnostics': 'Ghi chẩn đoán màn hình', 'Saved "Vision diagnostics" at the top of the vault.': 'Đã lưu "Vision diagnostics" ở đầu vault.', 'Move SL to BE': 'Dời SL về hòa vốn', 'optional, your target': 'tuỳ chọn, mục tiêu của bạn', 'Take profit': 'Chốt lời', 'Entry · exit': 'Vào · ra', 'Stop loss': 'Cắt lỗ', 'The take profit is not a number: fix it, or leave it empty.': 'Chốt lời không phải là số: sửa lại, hoặc để trống.', 'optional, break-even price': 'tuỳ chọn, giá hòa vốn', 'optional: the price you moved your stop to break-even': 'tuỳ chọn: giá bạn dời SL về hòa vốn', "Metallic": "Kim loại", "Your own": "Màu của bạn", "Text colour": "Màu chữ", "Buttons, highlights and the page you are on. Metallic colours shine like Liquid blue; Matte colours are flat.": "Nút, điểm nhấn và trang bạn đang xem. Màu kim loại ánh bóng như Liquid blue; màu mờ thì phẳng.", "For the dark themes. Every tone is checked to stay easy to read.": "Dành cho các giao diện tối. Mọi tông đều được kiểm tra để dễ đọc.", "Text tones are for the dark themes; this theme keeps its own.": "Tông chữ chỉ dành cho các giao diện tối; giao diện này giữ màu riêng.", "Lines": "Đường kẻ", "The fading lines between rows and sections.": "Những đường mờ dần giữa các dòng và mục.", "Inter": "Inter", "Mono": "Mono", "A colour each for confluence, confirmation and bonus.": "Mỗi loại một màu: confluence, confirmation và bonus.", "Trade type": "Loại lệnh", "Scalp, day and swing on a logged trade, from how long it was held.": "Scalp, day và swing trên mỗi lệnh, dựa vào thời gian giữ lệnh.", "The magnet each trade was built to reach.": "Vùng thanh khoản mà mỗi lệnh nhắm tới.", "Glass": "Kính", "How your desk, page and bars float over the background: glass, clear, frosted or solid.": "Cách bàn làm việc, trang và thanh nổi trên nền: kính, trong, mờ sương hoặc đặc.", "Your P&L, totals and charts in this currency, at today's rate. Prop firm rules and plan prices stay in dollars.": "Lãi/lỗ, tổng và biểu đồ của bạn theo đơn vị tiền này, theo tỷ giá hôm nay. Luật prop firm và giá gói vẫn tính bằng đô la.", "Break-even range": "Vùng hòa vốn", "Set a range, like $50, so a tiny win or loss counts as break-even.": "Đặt một vùng, ví dụ $50, để lãi hoặc lỗ rất nhỏ được tính là hòa vốn.", "Allow matching colours": "Cho phép trùng màu", "Give two of them the same colour, like loss and break-even.": "Cho hai loại cùng một màu, như lỗ và hòa vốn.", "Guardrails": "Hàng rào an toàn", "Break after this many losses in a row (0 = off).": "Nghỉ sau chừng này lệnh lỗ liên tiếp (0 = tắt).", "Type your daily loss limit. It is saved as a minus.": "Nhập hạn mức lỗ trong ngày. Sẽ lưu thành số âm.", "More guardrail settings": "Thêm cài đặt hàng rào an toàn", "Couldn't get today's rates. Check your connection and try again.": "Không lấy được tỷ giá hôm nay. Kiểm tra kết nối rồi thử lại.", "Rates from": "Tỷ giá ngày", "Two of them have the same colour. Turn on \"Allow matching colours\" to keep it.": "Hai loại đang cùng một màu. Bật \"Cho phép trùng màu\" để giữ.", "US dollar": "Đô la Mỹ", "Euro": "Euro", "British pound": "Bảng Anh", "Swiss franc": "Franc Thụy Sĩ", "Australian dollar": "Đô la Úc", "Canadian dollar": "Đô la Canada", "Japanese yen": "Yên Nhật", "Indian rupee": "Rupee Ấn Độ", "South African rand": "Rand Nam Phi", "Turkish lira": "Lira Thổ Nhĩ Kỳ", "Israeli shekel": "Shekel Israel", "Brazilian real": "Real Brazil", "Vietnamese dong": "Đồng Việt Nam", "Within the range": "Trong vùng hòa vốn", "Buttons": "Nút", "How the buttons look on every screen.": "Giao diện của nút trên mọi màn hình.", "Cursor": "Con trỏ", "Something that follows your pointer on Vision screens. Off on phones and when your system asks for less motion.": "Hiệu ứng đi theo con trỏ trên các màn hình Vision. Tắt trên điện thoại và khi hệ thống yêu cầu giảm chuyển động.", "Frosted glass pills (the default).": "Viên thuốc kính mờ (mặc định).", "Flat, filled with the card colour.": "Phẳng, tô bằng màu thẻ.", "Clear, with a thin line.": "Trong suốt, viền mảnh.", "Solid": "Đặc", "Outline": "Viền", "The normal pointer.": "Con trỏ bình thường.", "A thin ring trails the pointer.": "Một vòng mảnh đi theo con trỏ.", "A small dot trails the pointer.": "Một chấm nhỏ đi theo con trỏ.", "A soft glow follows the pointer.": "Một quầng sáng mềm đi theo con trỏ.", "Ring": "Vòng", "Dot": "Chấm", "System": "Hệ thống", "The signature look: Onyx glass over the Ridge mountains, silver accent, Geist lettering.": "Giao diện đặc trưng: kính Onyx trên nền núi Ridge, điểm nhấn bạc, chữ Geist.", "In use": "Đang dùng", "Share profile": "Chia sẻ hồ sơ", "Journal with me on Vision": "Cùng ghi nhật ký với mình trên Vision", "TOTAL P&L": "TỔNG LÃI/LỖ", "TOTAL PAYOUTS": "TỔNG PAYOUT", "PROFIT FACTOR": "HỆ SỐ LỢI NHUẬN", "AVG R": "R TRUNG BÌNH", "MAX DRAWDOWN": "SỤT GIẢM TỐI ĐA", "Bio": "Giới thiệu", "A few words about you": "Vài dòng về bạn", "Numbers on your card": "Số liệu trên thẻ", "Pick what your share card shows.": "Chọn những gì thẻ chia sẻ hiển thị.", "Socials": "Mạng xã hội", "Your username or the full address.": "Tên người dùng hoặc địa chỉ đầy đủ.", "P&L": "Lãi/lỗ", "Total payouts": "Tổng payout", "Win rate": "Tỉ lệ thắng", "Trades": "Số lệnh", "Max drawdown": "Drawdown lớn nhất", "Funded accounts": "Tài khoản funded", "FUNDED ACCOUNTS": "TÀI KHOẢN FUNDED", "Write screen diagnostics in 8 seconds": "Ghi chẩn đoán màn hình sau 8 giây", "Open the screen you want checked now. The note is written in 8 seconds.": "Hãy mở màn hình cần kiểm tra ngay. Ghi chú sẽ được lưu sau 8 giây.", "Unranked": "Chưa xếp hạng", "Not counted in your P&L, accounts or rank": "Không tính vào P&L, tài khoản hay rank", "Placement": "Xếp hạng tạm", "Share your rank": "Chia sẻ hạng của bạn", "Ranks": "Bảng hạng", "not ranked yet": "chưa xếp hạng", "How rank points are calculated": "Cách tính điểm hạng", "Rank pictures": "Ảnh hạng", "Days with more trades than this count as overtrading and cost rank points. 0 turns the rule off.": "Ngày có nhiều lệnh hơn mức này bị tính là overtrade và bị trừ điểm hạng. Nhập 0 để tắt luật này.", "My rank": "Hạng của tôi", "Your profile on the left instead of the dashboard.": "Hồ sơ của bạn ở bên trái thay cho dashboard.", "True Journal originals · photos from Unsplash": "Bản gốc True Journal · ảnh từ Unsplash", 'Vietnam only': 'Chỉ nhận Việt Nam', 'Hides firms that list Vietnam as a restricted country. Source: Prop Firm Match.': 'Ẩn các công ty ghi Việt Nam là quốc gia bị hạn chế. Nguồn: Prop Firm Match.',
   'Takes Vietnam': 'Nhận Việt Nam', 'Not in Vietnam': 'Không nhận Việt Nam', 'Vietnam: ask the firm': 'Việt Nam: hỏi công ty', 'Trusted': 'Đáng tin', 'Newer or few reviews': 'Mới hoặc ít đánh giá', 'reviews': 'đánh giá', 'years': 'năm',
   'Lesson': 'Bài học', 'Edit note': 'Sửa ghi chú', 'This note is empty.': 'Ghi chú này đang trống.',
@@ -228,7 +228,7 @@ const VI = {
   'Model builder': 'Người dựng mô hình',
   'Mentor': 'Người dẫn dắt',
   'More information': 'Thông tin thêm',
-  'Look': 'Phong cách', 'LOOK': 'PHONG CÁCH', 'Classic': 'Cổ điển', 'Liquid': 'Kính lỏng', 'Total P&L': 'Tổng lãi/lỗ', 'Cards': 'Thẻ', 'Rows': 'Dòng', 'Avg win RR': 'RR thắng trung bình', 'Log trade': 'Lệnh mới', 'Daily Journal': 'Nhật ký ngày', 'Trade Journal': 'Nhật ký lệnh', 'Log your first trade, or import them from your platform.': 'Ghi lệnh đầu tiên, hoặc nhập lệnh từ nền tảng của bạn.', 'Search symbol, setup…': 'Tìm mã, setup…', 'Search trades': 'Tìm lệnh', 'Avg loss': 'Lỗ trung bình', 'Clean': 'Sạch', 'Minor slips': 'Lỗi nhỏ', 'Off plan': 'Lệch kế hoạch', 'Analytics': 'Phân tích', 'Strategy': 'Chiến lược', 'Study': 'Học', 'Import': 'Nhập', 'Neo': 'Neo', 'Neo accent': 'Màu neon', 'Neo finish': 'Lớp hoàn thiện Neo', 'Volt flavour': 'Biến thể Volt', 'Matte': 'Mờ', 'Alien': 'Ngoài hành tinh', 'Graphite': 'Than chì', 'Volt': 'Volt', 'Archive': 'Lưu trữ', 'Mint': 'Bạc hà', 'Acid': 'Xanh chanh', 'Signal red': 'Đỏ tín hiệu', 'Lilac': 'Tím nhạt', 'Ice': 'Băng', 'Cobalt': 'Xanh cobalt', 'Volt yellow': 'Vàng volt', 'Typography': 'Kiểu chữ', 'Shape': 'Hình dáng', 'TYPOGRAPHY': 'KIỂU CHỮ', 'SHAPE': 'HÌNH DÁNG', 'System': 'Hệ thống', 'Rounded': 'Bo tròn', 'Editorial': 'Biên tập', 'Soft': 'Mềm', 'Compact': 'Gọn', 'Pill': 'Viên thuốc',
+  'Ink': 'Mực đen', 'Look': 'Phong cách', 'LOOK': 'PHONG CÁCH', 'Classic': 'Cổ điển', 'Liquid': 'Kính lỏng', 'Total P&L': 'Tổng lãi/lỗ', 'Cards': 'Thẻ', 'Rows': 'Dòng', 'Avg win RR': 'RR thắng trung bình', 'Log trade': 'Lệnh mới', 'Daily Journal': 'Nhật ký ngày', 'Trade Journal': 'Nhật ký lệnh', 'Log your first trade, or import them from your platform.': 'Ghi lệnh đầu tiên, hoặc nhập lệnh từ nền tảng của bạn.', 'Search symbol, setup…': 'Tìm mã, setup…', 'Search trades': 'Tìm lệnh', 'Avg loss': 'Lỗ trung bình', 'Clean': 'Sạch', 'Minor slips': 'Lỗi nhỏ', 'Off plan': 'Lệch kế hoạch', 'Analytics': 'Phân tích', 'Strategy': 'Chiến lược', 'Study': 'Học', 'Import': 'Nhập', 'Neo': 'Neo', 'Neo accent': 'Màu neon', 'Neo finish': 'Lớp hoàn thiện Neo', 'Volt flavour': 'Biến thể Volt', 'Matte': 'Mờ', 'Alien': 'Ngoài hành tinh', 'Graphite': 'Than chì', 'Volt': 'Volt', 'Archive': 'Lưu trữ', 'Mint': 'Bạc hà', 'Acid': 'Xanh chanh', 'Signal red': 'Đỏ tín hiệu', 'Lilac': 'Tím nhạt', 'Ice': 'Băng', 'Cobalt': 'Xanh cobalt', 'Volt yellow': 'Vàng volt', 'Typography': 'Kiểu chữ', 'Shape': 'Hình dáng', 'TYPOGRAPHY': 'KIỂU CHỮ', 'SHAPE': 'HÌNH DÁNG', 'System': 'Hệ thống', 'Rounded': 'Bo tròn', 'Editorial': 'Biên tập', 'Soft': 'Mềm', 'Compact': 'Gọn', 'Pill': 'Viên thuốc',
   'Type the broker\'s figure if it differs.': 'Nhập số liệu của sàn nếu khác.',
   'Open this day\'s review': 'Mở review của ngày này',
   'Open accounts (challenges and rules)': 'Mở tài khoản (thử thách và luật)',
@@ -641,6 +641,7 @@ const VI = {
   'Leaves accounts marked breached out of the account dropdowns (lobby, dashboard, journal, import, payouts). Their trades still count in the totals, and the Accounts screen still lists them.': 'Không hiện tài khoản đã đánh dấu vi phạm trong các ô chọn tài khoản (sảnh, dashboard, nhật ký, nhập lệnh, payout). Lệnh của chúng vẫn được tính vào tổng, và màn hình Tài khoản vẫn liệt kê chúng.',
   'GIF length': 'Độ dài GIF', 'Video length': 'Độ dài video', 'How long Export GIF runs on the cards. A longer GIF is made a little smaller so it stays about 10 MB, small enough to post on Discord.': 'Thời lượng của Xuất GIF trên các thẻ. GIF dài hơn sẽ được thu nhỏ một chút để giữ khoảng 10 MB, đủ nhỏ để đăng lên Discord.', 'How long Export video runs on the cards.': 'Thời lượng của Xuất video trên các thẻ.',
   'How long Export GIF and Export video run on the cards. A longer GIF is made a little smaller so it stays about 10 MB, small enough to post on Discord.': 'Thời lượng của Xuất GIF và Xuất video trên các thẻ. GIF dài hơn sẽ được thu nhỏ một chút để giữ khoảng 10 MB, vừa để đăng lên Discord.',
+  'Get the backgrounds': 'Tải hình nền', 'Backgrounds are a separate download. Unzip it and put the “Vision Backgrounds” folder at the top of your vault.': 'Hình nền được tải riêng. Giải nén rồi đặt thư mục “Vision Backgrounds” vào thư mục gốc của vault.',
   'Use a video link': 'Dùng link video', 'Paste a video link (YouTube, TikTok, Instagram…)': 'Dán link video (YouTube, TikTok, Instagram…)',
   '(Instagram only shows this post to someone logged in: it may be private.)': '(Instagram chỉ cho người đã đăng nhập xem bài này: có thể là tài khoản riêng tư.)',
   'Only YouTube and TikTok links work here: videos from other sites (Instagram…) need yt-dlp, on a computer.': 'Ở đây chỉ dùng được link YouTube và TikTok: video từ trang khác (Instagram…) cần yt-dlp, trên máy tính.',
@@ -747,12 +748,12 @@ const VI = {
   'No trade day': 'Ngày không giao dịch', 'Staying out is a decision too. Log the day so it counts in your streak and your journal.': 'Đứng ngoài cũng là một quyết định. Ghi lại ngày này để nó được tính vào chuỗi ngày và nhật ký của bạn.', 'Why did you stay out?': 'Vì sao bạn đứng ngoài?', 'What did you see, and what did you leave alone?': 'Bạn thấy gì, và bạn đã bỏ qua điều gì?', 'Save day': 'Lưu ngày', 'Pick a day that has already started.': 'Hãy chọn một ngày đã bắt đầu.', 'No trade day logged.': 'Đã ghi ngày không giao dịch.', 'Remove this day': 'Xóa ngày này', 'Waited for flow': 'Chờ dòng lệnh', 'Daily loss rule hit': 'Chạm luật lỗ trong ngày', 'Weekly target hit': 'Đạt mục tiêu tuần', 'News day': 'Ngày có tin', 'Tired or unwell': 'Mệt hoặc không khỏe', 'Away': 'Vắng mặt', 'Market closed': 'Thị trường đóng cửa', 'Excursion & exit': 'Biên độ chạy & thoát lệnh', 'Max adverse excursion (MAE)': 'Biên độ ngược tối đa (MAE)', 'Max favourable excursion (MFE)': 'Biên độ thuận tối đa (MFE)', 'points against you': 'điểm ngược bạn', 'points in your favour': 'điểm thuận bạn', 'Why it ended': 'Vì sao lệnh kết thúc', 'How it ended': 'Lệnh kết thúc thế nào', 'Hit target': 'Chạm mục tiêu', 'Hit stop': 'Chạm stop', 'Trailed out': 'Thoát theo trailing', 'Break-even': 'Hòa vốn', 'Flow changed': 'Dòng lệnh đổi chiều', 'Level failed': 'Mức giá thất bại', 'Time stop': 'Dừng theo thời gian', 'News': 'Tin tức', 'Fear / manual': 'Sợ / thoát tay', 'End of session': 'Hết phiên', 'kept': 'giữ được', 'of the best run': 'của đoạn chạy tốt nhất', 'How trades end': 'Lệnh kết thúc thế nào', 'Pick why a trade ended when you log it.': 'Chọn lý do kết thúc lệnh khi bạn ghi lệnh.',
   // TrueVision's brief
   'Numbers': 'Số liệu',
-  'Brief': 'Bản tóm tắt', 'Why this reading': 'Vì sao đọc như vậy', 'Price map': 'Bản đồ giá', 'Plans': 'Kế hoạch', 'Dealer force': 'Lực của dealer', 'Combos': 'Tổ hợp', 'Check on the chart': 'Kiểm tra trên biểu đồ',
-  'Wrong if': 'Sai nếu', 'IV by horizon': 'IV theo kỳ hạn', 'If price moves': 'Nếu giá di chuyển',
+  'Brief': 'Bản tóm tắt', 'Why this reading': 'Vì sao đọc như vậy', 'Price map': 'Bản đồ giá', 'Pivot and targets': 'Pivot và mục tiêu', 'Zero gamma is out of reach today, so the nearest key level is the pivot.': 'Hôm nay giá khó chạm zero gamma, nên mốc quan trọng gần nhất là điểm xoay.', 'It is the key level nearest price.': 'Đây là mốc quan trọng gần giá nhất.', 'Pivot': 'Pivot', 'Targets above': 'Mục tiêu phía trên', 'Targets below': 'Mục tiêu phía dưới', 'Pivot {a}.': 'Điểm xoay {a}.', 'Above it, target {a}.': 'Trên đó, mục tiêu {a}.', 'Below it, target {a}.': 'Dưới đó, mục tiêu {a}.', 'Expect about ±{a} points.': 'Dự kiến khoảng ±{a} điểm.', 'Dealer force': 'Lực của dealer', 
+  'IV by horizon': 'IV theo kỳ hạn', 'If price moves': 'Nếu giá di chuyển',
   'Shaded: the expected move, ±{a} points (about 1σ).': 'Vùng tô: biên độ kỳ vọng, ±{a} điểm (khoảng 1σ).',
   'Biggest positive at {a} ({b}), biggest negative at {c} ({d}).': 'Dương lớn nhất tại {a} ({b}), âm lớn nhất tại {c} ({d}).', 'Biggest {a} at {b} ({c}).': '{a} lớn nhất tại {b} ({c}).',
   'If price drops {a}%, dealers {b} about {c}. If it rises {d}%, they {e} about {f}.': 'Nếu giá giảm {a}%, dealer {b} khoảng {c}. Nếu giá tăng {d}%, họ {e} khoảng {f}.',
-  'Model': 'Mô hình', 'Role': 'Vai trò', 'Follow': 'Đi theo', 'Fade': 'Fade', 'strength': 'độ mạnh', 'Wide session': 'Phiên rộng', 'Narrow session': 'Phiên hẹp', 'Mixed session': 'Phiên chưa rõ',
+  'Role': 'Vai trò', 'Wide session': 'Phiên rộng', 'Narrow session': 'Phiên hẹp', 'Mixed session': 'Phiên chưa rõ',
   'wall': 'wall', 'pin': 'pin', 'magnet': 'nam châm', 'pivot': 'pivot', 'accelerator': 'accelerator', 'edge': 'biên', 'Expected move edge': 'Biên của biên độ kỳ vọng',
   'The regime line: above it dealers cap moves, below it they chase.': 'Đường phân chế độ: trên nó dealer kìm giá, dưới nó dealer đuổi theo giá.',
   'Moves through it speed up (Hau).': 'Giá đi xuyên qua sẽ tăng tốc (Hau).', 'Hau pin: price tends to settle at the most long-gamma strike.': 'Hau pin: giá hay dừng ở strike long gamma lớn nhất.',
@@ -765,40 +766,40 @@ const VI = {
   'GEX gives the range, not the direction: it is down only if VIX confirms': 'GEX cho biên, không cho hướng: chỉ là xuống khi VIX xác nhận',
   'The volatility read is calm: this may be a false calm': 'Biến động đang êm: có thể là êm giả', 'The volatility read is wide: fades are riskier': 'Biến động đang rộng: fade rủi ro hơn',
   'Hau and the classic levels disagree': 'Hau và các mốc cổ điển lệch nhau',
-  'Sell the rally': 'Bán nhịp hồi', 'Follow the break': 'Đi theo cú phá', 'Buy the bounce': 'Mua nhịp bật', 'Fade the top': 'Fade đỉnh', 'Fade the bottom': 'Fade đáy',
-  'Break out through the accelerator': 'Phá qua accelerator', 'Back to VWAP from the low edge': 'Về VWAP từ biên dưới', 'Back to VWAP from the high edge': 'Về VWAP từ biên trên', 'Zero gamma breaks': 'Zero gamma bị phá',
-  'Price rallies into {a} and fails, with VIX still above its broken level.': 'Giá hồi lên {a} rồi thất bại, VIX vẫn trên mốc đã phá.',
-  'Price breaks {a} and the retest fails.': 'Giá phá {a} và nhịp retest thất bại.',
-  'Price holds {a}, IV falls fast and VIX breaks support: dealers buy back.': 'Giá giữ {a}, IV giảm nhanh và VIX phá hỗ trợ: dealer mua lại.',
-  'Price reaches {a} and stalls (call wall, value-area high or +2σ).': 'Giá chạm {a} và khựng lại (call wall, đỉnh vùng giá trị hoặc +2σ).',
-  'Price reaches {a} and stalls (put wall, value-area low or -2σ).': 'Giá chạm {a} và khựng lại (put wall, đáy vùng giá trị hoặc -2σ).',
-  'A close beyond {a}, the retest holds and big trades sit inside the body.': 'Giá đóng cửa vượt {a}, nhịp retest giữ được và lệnh lớn nằm trong thân nến.',
-  'After the first hour, price stretches below {a} with absorption (1.5 to 2.5R).': 'Sau giờ đầu, giá giãn xuống dưới {a} có hấp thụ (1.5 đến 2.5R).',
-  'After the first hour, price stretches above {a} with absorption (1.5 to 2.5R).': 'Sau giờ đầu, giá giãn lên trên {a} có hấp thụ (1.5 đến 2.5R).',
-  'Price closes beyond {a} and the retest holds: switch to model 01 (below) or 03 (above).': 'Giá đóng cửa vượt {a} và retest giữ được: chuyển sang mô hình 01 (phía dưới) hoặc 03 (phía trên).',
-  'VIX M1 closes back under the broken level.': 'VIX M1 đóng cửa lại dưới mốc đã phá.', 'Price closes back above the level.': 'Giá đóng cửa lại trên mốc.', 'IV is not falling, or price loses the level.': 'IV không giảm, hoặc giá mất mốc.',
-  'A close outside the range that holds on the retest.': 'Giá đóng cửa ngoài biên và giữ được ở nhịp retest.', 'Price closes back under the accelerator: the breakout failed.': 'Giá đóng cửa lại dưới accelerator: cú phá thất bại.',
-  'Price closes back through zero gamma.': 'Giá đóng cửa quay lại qua zero gamma.', 'The put wing of the 0DTE smile leads: it can be an expansion day.': 'Cánh put của smile 0DTE dẫn đầu: có thể là ngày mở rộng.',
-  'Short gamma and an inverted term': 'Short gamma và kỳ hạn đảo ngược', 'Moves can run. Follow the break and sell rallies into a level; if IV rises only a little the drop is mechanical: do not chase, wait at the put wall.': 'Giá có thể chạy. Đi theo cú phá và bán nhịp hồi vào một mốc; nếu IV chỉ tăng ít thì nhịp giảm là cơ học: đừng đuổi, chờ ở put wall.',
-  'Short gamma and positive vanna': 'Short gamma và vanna dương', 'If price holds a level while IV falls fast, dealers buy back: a bounce toward zero gamma.': 'Nếu giá giữ một mốc trong khi IV giảm nhanh, dealer mua lại: nhịp bật về zero gamma.',
-  'Long gamma between two walls with a calm term': 'Long gamma giữa hai wall, kỳ hạn êm', 'A narrow session: fade the edges and keep targets short.': 'Phiên hẹp: fade hai biên và để mục tiêu ngắn.',
-  'Price just reclaimed zero gamma and the term is not inverted': 'Giá vừa lấy lại zero gamma và kỳ hạn không đảo ngược', 'Buy the pullbacks and aim for the call wall.': 'Mua các nhịp lùi và nhắm tới call wall.',
-  'A bump on the term structure (an event)': 'Một cục gồ trên cấu trúc kỳ hạn (có sự kiện)', 'Quiet before the storm: reduce size.': 'Êm trước cơn bão: giảm khối lượng.',
-  'Afternoon, price near a big 0DTE strike': 'Buổi chiều, giá gần một strike 0DTE lớn', 'GEX is negative: a breakout is more likely than a pin.': 'GEX âm: bứt phá có khả năng hơn là pin.', 'GEX is positive: expect a pin.': 'GEX dương: kỳ vọng pin.',
-  'Price on zero gamma': 'Giá nằm trên zero gamma', 'Undecided chop. Wait for the first hour, then trade back to VWAP or follow the break.': 'Đi ngang chưa rõ. Chờ giờ đầu, rồi giao dịch về VWAP hoặc đi theo cú phá.',
-  'Do not trade 9:30 to 10:00. Wait for the first hour (IB 9:30 to 10:30).': 'Đừng giao dịch 9:30 đến 10:00. Chờ giờ đầu (IB 9:30 đến 10:30).',
-  'VIX is up, NQ equals ES, and ES moves opposite VIX.': 'VIX tăng, NQ bằng ES, và ES đi ngược VIX.', 'The QQQ 0DTE smile is green, with the put wing rising most.': 'Smile 0DTE của QQQ xanh, cánh put tăng mạnh nhất.',
-  'Price trades below the Hau accelerator ({a}): dealers chase down.': 'Giá nằm dưới accelerator của Hau ({a}): dealer đuổi giá xuống.', 'Price trades below the Hau accelerator: dealers chase down.': 'Giá nằm dưới accelerator của Hau: dealer đuổi giá xuống.',
-  'Wrong if: VIX M1 closes back under the broken level.': 'Sai nếu: VIX M1 đóng cửa lại dưới mốc đã phá.',
-  'Map zero gamma, the Hau pin and the Hau accelerator on the chart.': 'Đánh dấu zero gamma, Hau pin và Hau accelerator lên chart.', 'To break out: a close outside the first-hour profile, the retest holds, big trades inside the body.': 'Để bứt phá: đóng cửa ngoài profile giờ đầu, retest giữ được, lệnh lớn nằm trong thân nến.',
-  'Switch model if zero gamma breaks.': 'Đổi mô hình nếu zero gamma bị phá.', 'The open is inside the prior value area and the gap is under 70 NQ points.': 'Giá mở cửa nằm trong vùng giá trị hôm trước và gap dưới 70 điểm NQ.',
-  'Trade only outside the ±1σ of VWAP, ideally ±2σ, with absorption.': 'Chỉ giao dịch ngoài ±1σ của VWAP, tốt nhất ±2σ, có hấp thụ.', 'The put wing of the 0DTE smile is not leading.': 'Cánh put của smile 0DTE không dẫn đầu.',
-  'Charm matters only after 14:00; ignore it in the last 15 to 30 minutes.': 'Charm chỉ quan trọng sau 14:00; bỏ qua nó trong 15 đến 30 phút cuối.',
-  'Short gamma and a wide day: dealers chase moves. Follow breaks and sell rallies toward {a}. Expect about ±{b} points.': 'Short gamma và ngày rộng: dealer đuổi theo giá. Đi theo cú phá và bán nhịp hồi về {a}. Kỳ vọng khoảng ±{b} điểm.',
-  'Short gamma but a calm read: breaks may not follow through. Wait for a clean break of {a}.': 'Short gamma nhưng đọc ra êm: cú phá có thể không chạy tiếp. Chờ một cú phá {a} sạch.',
-  'Long gamma and a narrow day: dealers cap the range. Fade the edges and aim for {a}.': 'Long gamma và ngày hẹp: dealer kìm biên. Fade hai biên và nhắm tới {a}.',
-  'Long gamma but a wide read: fades are riskier. Keep targets short around {a}.': 'Long gamma nhưng đọc ra rộng: fade rủi ro hơn. Giữ mục tiêu ngắn quanh {a}.',
-  'Spot sits on zero gamma: undecided. Wait for the first hour, then trade back to VWAP or follow the break.': 'Giá nằm trên zero gamma: chưa rõ. Chờ giờ đầu, rồi giao dịch về VWAP hoặc đi theo cú phá.',
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
   // Vision's side panels
   'Screens': 'Màn hình',
   'Prepare': 'Chuẩn bị',
@@ -989,10 +990,10 @@ const VI = {
   'Accounts whose rules aren’t a challenge in Vision’s list come over without rules; set them on the Accounts screen.': 'Tài khoản có luật không thuộc thử thách nào trong danh sách của Vision được chuyển sang không kèm luật; đặt luật ở màn hình Tài khoản.',
   'Coming from True Journal? Import its backup': 'Chuyển từ True Journal? Nhập bản sao lưu',
   'Vision Wrapped': 'Vision Wrapped',
-  'Your weekly story, archetype & share card': 'Tổng kết tuần, phong cách giao dịch & thẻ chia sẻ',
+  'Your monthly story, archetype & share card': 'Tổng kết tháng, phong cách giao dịch & thẻ chia sẻ',
   'Share Vision Wrapped': 'Chia sẻ Vision Wrapped',
   'Screen': 'Màn hình', 'Poster 4:5': 'Poster 4:5', 'Story 9:16': 'Story 9:16',
-  'Slide': 'Theo trang', 'Cream': 'Kem',
+  'Slide': 'Theo trang', 'Cream': 'Kem', 'Rose': 'Hồng', 'Citron': 'Chanh', 'Numeral': 'Số lớn', 'Curve': 'Đường cong', 'Ranking': 'Xếp hạng',
   // Music: the screen, the rail button and the commands
   'Lyrics': 'Lời bài hát', 'Press the heart while a song plays to keep it here.': 'Bấm trái tim khi một bài đang phát để giữ nó ở đây.', 'Add songs from Manage.': 'Thêm bài từ mục Quản lý.', 'New playlist': 'Playlist mới',
   'Enter plays, Shift+Enter adds to the queue': 'Enter để phát, Shift+Enter để thêm vào hàng chờ', 'Last song': 'Bài gần nhất', 'Paste a YouTube or SoundCloud link below, or pick a source.': 'Dán link YouTube hoặc SoundCloud bên dưới, hoặc chọn một nguồn.',

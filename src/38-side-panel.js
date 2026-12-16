@@ -117,8 +117,8 @@ class SidebarView extends ItemView {
     this.item(reviews, 'calendar-days', "Today's day review", () => new DayReviewModal(app, plugin, isoDay(new Date()), plugin.todayScope()).open());
     this.item(reviews, 'clipboard-check', 'Trades to review', () => new PendingTradeSuggest(app, plugin).open(), { badge: pending });
     // one card for the week and the month: it opens on the week, and its Period menu switches
-    this.item(reviews, 'calendar-range', 'Review card', () => new ReviewCardModal(app, plugin, 'all', { range: 'week' }).open());
-    this.item(reviews, 'calendar-days', 'Month card', () => new MonthCardModal(app, plugin, 'all').open());
+    this.item(reviews, 'calendar-range', 'Review card', () => new ReviewCardModal(app, plugin, null, { range: 'week' }).open());
+    this.item(reviews, 'calendar-days', 'Month card', () => new MonthCardModal(app, plugin).open());
     if (!isLiquid()) this.item(reviews, 'id-card', 'Flex card', () => new FlexCardModal(app, plugin).open());
     const tools = this.section(body, 'Tools');
     this.item(tools, 'plus-circle', 'New trade', () => new NewTradeModal(app, plugin).open());
@@ -153,7 +153,7 @@ class SidebarView extends ItemView {
         const t = x.trade, net = netPnl(t);
         const el = list.createDiv({ cls: 'tvj-panel-item tvj-panel-hit', attr: { role: 'button', tabindex: '0' } });
         const top = el.createDiv({ cls: 'tvj-panel-hit-main' });
-        top.createSpan({ text: `${t.symbol} ${t.direction}` });
+        top.createSpan({ text: `${t.symbol} ${tx(t.direction === 'short' ? 'Short' : 'Long')}` });
         top.createSpan({ cls: net < 0 ? 'tvj-neg' : 'tvj-pos', text: money(Math.round(net * 100) / 100) });
         el.createDiv({ cls: 'tvj-panel-hit-sub', text: [`${t.date} ${t.time}`, t.account].filter(Boolean).join(' · ') });
         const open = () => this.plugin.openInSide(x.file);

@@ -143,7 +143,7 @@ class WelcomeGuideModal extends ThemedModal {
       ]);
       const row = actions();
       button(row, 'Open the Lobby', 'Mở Sảnh', () => openView(LOBBY_VIEW_TYPE), true);
-      button(row, 'Open Month card', 'Mở Thẻ tháng', () => { this.close(); new MonthCardModal(this.app, this.plugin, 'all').open(); });
+      button(row, 'Open Month card', 'Mở Thẻ tháng', () => { this.close(); new MonthCardModal(this.app, this.plugin).open(); });
       button(row, 'Try Customize', 'Thử Tuỳ chỉnh', () => { this.close(); new LobbyLayoutModal(this.app, this.plugin).open(); });
     } else if (this.step === 8) {
       h('Practice and personal tools', 'Luyện tập và công cụ cá nhân');

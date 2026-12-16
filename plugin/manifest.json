@@ -1,7 +1,7 @@
 {
   "id": "truevision-journal",
   "name": "True Journal",
-  "version": "1.0.3",
+  "version": "1.0.4-beta.2",
   "minAppVersion": "1.4.0",
   "description": "Local-first trade journal: log trades as Markdown notes, review them with branching questions, and see your stats — all inside your vault.",
   "author": "True Journal",

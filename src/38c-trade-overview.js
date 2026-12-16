@@ -24,13 +24,13 @@ function renderTradeOverview(el, trade, on = {}) {
   const d = dayAt(t.date);
   el.createDiv({ cls: 'tvj-to-when', text: [d.toLocaleDateString(vi ? 'vi-VN' : 'en-US', { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' }), t.time, `${vi ? 'Tuần' : 'Week'} ${isoWeek(t.date)}`].join(' · ') });
   // 3. the trade in one line
-  const price = tickPrice;
+  const price = (v) => tickPrice(v, t);
   const line = el.createDiv({ cls: 'tvj-to-line' });
   const bit = (text, cls = '') => line.createSpan({ cls: `tvj-to-bit ${cls}`.trim(), text });
   if (t.pnlOnly) bit(tx('P&L entered directly'));
   else {
     bit(`${price(t.entry)} → ${price(t.exit)}`, 'is-strong');
-    bit(`${t.qty} ${t.market === 'cfd' ? 'lot' : (t.qty === 1 ? (vi ? 'hợp đồng' : 'contract') : (vi ? 'hợp đồng' : 'contracts'))}`);
+    bit(t.market === 'cfd' ? sizeText(t) : `${t.qty} ${vi ? 'hợp đồng' : t.qty === 1 ? 'contract' : 'contracts'}`);
     if ((t.entries || []).length > 1) bit(vi ? `${t.entries.length} lần vào` : `${t.entries.length} entries`);
     if ((t.exits || []).length > 1) {
       const x = bit(vi ? `${t.exits.length} lần thoát` : `${t.exits.length} exits`, 'has-tip');
@@ -38,7 +38,7 @@ function renderTradeOverview(el, trade, on = {}) {
     }
     if (t.duration > 0) bit(`${vi ? 'giữ' : 'held'} ${shortDuration(t.duration)}`);
     const r = rMultiple(t);
-    if (r !== null) bit(`${r >= 0 ? '+' : ''}${r.toFixed(2)}R`, r < 0 ? 'tvj-neg' : 'tvj-pos');
+    if (r !== null) bit(rLabel(r), r < 0 ? 'tvj-neg' : 'tvj-pos');
   }
   // 4. setups and mistakes
   const tags = [...(t.setups || []).map((s) => [s, '']), ...(t.mistakes || []).map((m) => [m, 'is-mistake'])];
@@ -59,9 +59,6 @@ function renderTradeOverview(el, trade, on = {}) {
   act(on.propertiesShown ? 'Hide properties' : 'Properties', on.properties);
   return el;
 }
-
-/** Futures tick sizes, for "pts · ticks per contract" on the Liquid trade page. */
-const TICK_SIZES = { NQ: 0.25, MNQ: 0.25, ES: 0.25, MES: 0.25, RTY: 0.1, M2K: 0.1, YM: 1, MYM: 1, GC: 0.1, MGC: 0.1, CL: 0.01, MCL: 0.01, SI: 0.005 };
 
 /** Vision's editorial trade overview at the top of a trade note (and inside the Journal slide-over sheet):
  *  quiet monochrome hairlines, single Net P&L readout, 4-column spec strip, underline Stats / Executions tabs,
@@ -118,7 +115,8 @@ function renderLiquidTradeOverview(el, trade, on = {}) {
   tile('Session', session || '—', 'is-plain');
   tile('Asset', tx(t.market === 'cfd' ? 'CFD' : 'Futures'), 'is-plain');
   tile('Size', t.pnlOnly ? '—' : String(t.qty));
-  tile('R:R', r === null ? '—' : `${r >= 0 ? '+' : ''}${r.toFixed(2)}R`, r === null ? '' : r < 0 ? 'is-loss' : 'is-win');
+  const planned = plannedRR(t);
+  tile('R:R', planned === null ? '—' : `1 : ${planned.toFixed(2)}`); // the plan (reward over risk); the result is Realized R below
 
   // 3. Underline Stats | Executions tabs
   const panel = el.createDiv({ cls: 'tvj-lq-to-panel' });
@@ -162,7 +160,10 @@ function renderLiquidTradeOverview(el, trade, on = {}) {
     row(money1, 'Net P&L', signed(net), `tvj-lq-money ${tone}`);
     row(money1, 'Commissions & fees', t.fees ? `−${money(Math.abs(t.fees))}` : money(0), 'tvj-lq-money');
     row(money1, 'Gross P&L', signed(net + (t.fees || 0)), 'tvj-lq-money');
-    if (t.stop !== null && !t.pnlOnly) row(money1, 'Trade risk', `−${money(Math.abs(t.entry - t.stop) * t.qty * t.pointValue)}`, 'tvj-lq-money is-loss');
+    if (r !== null && !t.pnlOnly) row(money1, 'Trade risk', `−${money(Math.abs(t.entry - t.stop) * t.qty * t.pointValue)}`, 'tvj-lq-money is-loss');
+
+    if (!t.pnlOnly && Number.isFinite(t.stop) && t.stop !== null) row(money1, 'Stop', tickPrice(t.stop, t));
+    if (!t.pnlOnly && Number.isFinite(t.target) && t.target !== null) row(money1, 'Take profit', tickPrice(t.target, t));
 
     const pair = body.createDiv({ cls: 'tvj-lq-to-pair' });
     const box = (label, value, cls = '') => {
@@ -170,13 +171,15 @@ function renderLiquidTradeOverview(el, trade, on = {}) {
       b.createDiv({ cls: 'tvj-lq-to-eyebrow', text: tx(label) });
       b.createDiv({ cls: `tvj-lq-to-box-value ${cls}`.trim(), text: value });
     };
-    box('Realized R', r === null ? '—' : `${r >= 0 ? '+' : ''}${r.toFixed(2)}R`, r === null ? '' : r < 0 ? 'is-loss' : 'is-win');
+    box('Realized R', rLabel(r), r === null ? '' : r < 0 ? 'is-loss' : 'is-win');
     box('Held', t.duration > 0 ? shortDuration(t.duration) : '—');
 
     if (!t.pnlOnly) {
       const pts = (t.exit - t.entry) * (t.direction === 'short' ? -1 : 1);
-      const tick = TICK_SIZES[String(t.symbol).toUpperCase().replace(/[^A-Z0-9]/g, '').replace(/[FGHJKMNQUVXZ]\d{1,2}$/, '')];
-      const ptsText = `${pts >= 0 ? '+' : ''}${Math.round(pts * 100) / 100} ${tx('pts')}`;
+      const unit = moveUnit(t);
+      const tick = unit.name === 'pts' ? TICK_SIZES[String(t.symbol).toUpperCase().replace(/[^A-Z0-9]/g, '').replace(/[FGHJKMNQUVXZ]\d{1,2}$/, '')] : null;
+      const moved = unit.name === 'pips' ? Number((Math.abs(pts) / unit.size).toFixed(1)) : Number(Math.abs(pts).toFixed(Math.abs(t.entry) >= 100 ? 2 : 5)); // five decimals on a price like 1.08345, or 0.00167 would read 0
+      const ptsText = `${pts > 0 ? '+' : pts < 0 ? '−' : ''}${moved} ${tx(unit.name === 'pips' && moved === 1 ? 'pip' : unit.name)}`;
       body.createDiv({ cls: 'tvj-lq-to-note', text: tick && t.market !== 'cfd' ? `${ptsText} · ${Math.round(Math.abs(pts) / tick)} ${tx('ticks per contract')}` : ptsText });
     }
     if (Number.isFinite(t.mae) || Number.isFinite(t.mfe)) {
@@ -227,13 +230,13 @@ function renderLiquidTradeOverview(el, trade, on = {}) {
   const executions = () => {
     const rows = body.createDiv({ cls: 'tvj-lq-to-rows' });
     if (t.pnlOnly) { rows.createDiv({ cls: 'tvj-muted', text: tx('P&L entered directly') }); return; }
-    const ins = (t.entries || []).length ? t.entries : [`${t.time} · ${t.qty} @ ${tickPrice(t.entry)}`];
-    const outs = (t.exits || []).length ? t.exits : [`${t.qty} @ ${tickPrice(t.exit)}`];
+    const ins = (t.entries || []).length ? t.entries.map((e) => legText(e, t)) : [`${t.time} · ${t.qty} @ ${tickPrice(t.entry, t)}`];
+    const outs = (t.exits || []).length ? t.exits.map((e) => legText(e, t)) : [`${exitMoment(t) ? `${clockOf(exitMoment(t).ms)} · ` : ''}${t.qty} @ ${tickPrice(t.exit, t)}`];
     for (const e of ins) row(rows, t.direction === 'short' ? 'Sell' : 'Buy', e);
     for (const e of outs) row(rows, t.direction === 'short' ? 'Buy' : 'Sell', e);
-    if (t.stop !== null) row(rows, 'Stop', tickPrice(t.stop));
-    if (Number.isFinite(t.target)) row(rows, 'Take profit', tickPrice(t.target));
-    if (Number.isFinite(t.moveBe)) row(rows, 'Move SL to BE', tickPrice(t.moveBe), 'is-be');
+    if (t.stop !== null) row(rows, 'Stop', tickPrice(t.stop, t));
+    if (Number.isFinite(t.target)) row(rows, 'Take profit', tickPrice(t.target, t));
+    if (Number.isFinite(t.moveBe)) row(rows, 'Move SL to BE', tickPrice(t.moveBe, t), 'is-be');
     if (t.duration > 0) row(rows, 'Held', shortDuration(t.duration));
   };
 

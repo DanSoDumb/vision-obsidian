@@ -238,7 +238,7 @@ class MonthCardModal extends ThemedModal {
   constructor(app, plugin, scope) {
     super(app);
     this.plugin = plugin;
-    this.accountScope = scope || 'all';
+    this.accountScope = scope || homeScope(plugin);
     this.month = isoDay(new Date()).slice(0, 7);
     this.show = plugin.settings.monthCardShow || 'both';
     this.moving = new MovingCard(plugin);

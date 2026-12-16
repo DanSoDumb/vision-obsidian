@@ -140,8 +140,8 @@ function labDaysHome(view, root, allItems, groups) {
   else root.appendChild(folder);
 }
 
-/** The Day/Week choice and the week Wrapped last opened used to live in the browser's storage; they live in the plugin's
- *  settings now. Moves what is there once (the newest week seen wins), then clears it. */
+/** The Day/Week choice and the month Wrapped last opened used to live in the browser's storage; they live in the plugin's
+ *  settings now. Moves what is there once (the newest seen wins; an old week key is replaced by a month key once one is stored), then clears it. */
 function labMigrate(plugin) {
   try {
     const store = window.localStorage, s = plugin.settings;
@@ -151,7 +151,7 @@ function labMigrate(plugin) {
     const keys = Object.keys(store).filter((k) => k.startsWith('vision-wrap-seen-')).sort();
     if (keys.length) {
       const newest = keys[keys.length - 1];
-      if (!s.wrappedSeen || newest > s.wrappedSeen) { s.wrappedSeen = newest; changed = true; }
+      if (!wrappedSeenMonth(s.wrappedSeen) && newest > (s.wrappedSeen || '')) { s.wrappedSeen = newest; changed = true; }
       keys.forEach((k) => store.removeItem(k));
     }
     if (changed) plugin.saveData(s);

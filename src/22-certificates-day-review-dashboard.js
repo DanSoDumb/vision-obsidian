@@ -82,7 +82,7 @@ class DayReviewModal extends ThemedModal {
     super(app);
     this.plugin = plugin;
     this.date = date;
-    this.accountScope = scope || 'all';
+    this.accountScope = scope || homeScope(plugin);
     this.tab = tab === 'plan' ? 'plan' : 'review';
     this.answers = {};
     this.notes = new Map(); // trade id -> { thesis, notes } being edited
@@ -497,7 +497,7 @@ class DayReviewModal extends ThemedModal {
     left.createSpan({ cls: 'tvj-muted', text: `${t.time} ` });
     left.createSpan({ text: `${t.symbol} ` });
     left.createSpan({ cls: `tvj-side ${t.direction === 'long' ? 'is-long' : 'is-short'}`, text: t.direction });
-    left.createSpan({ cls: 'tvj-muted', text: ` ${t.qty}${(t.entries || []).length > 1 ? ` · ${t.entries.length} entries` : ''}${(t.exits || []).length > 1 ? ` · ${t.exits.length} exits` : ''}` });
+    left.createSpan({ cls: 'tvj-muted', text: ` ${t.pnlOnly ? '' : sizeText(t)}${(t.entries || []).length > 1 ? ` · ${t.entries.length} entries` : ''}${(t.exits || []).length > 1 ? ` · ${t.exits.length} exits` : ''}` });
     // where it was taken against the day's TrueVision levels (what its note records)
     if (tvOnFuture(t, this.tvPlan)) {
       const mark = tvTradeMark(t, this.tvPlan, LANG);
@@ -505,7 +505,7 @@ class DayReviewModal extends ThemedModal {
     }
     const right = row.createSpan({ cls: 'tvj-day-trade-side' });
     const r = rMultiple(t);
-    right.createSpan({ cls: isLiquid() ? 'tvj-money tvj-day-pnl' : netPnl(t) < 0 ? 'tvj-neg' : 'tvj-pos', text: `${money(Math.round(netPnl(t) * 100) / 100)}${r === null ? '' : ` · ${r.toFixed(2)}R`}` });
+    right.createSpan({ cls: isLiquid() ? 'tvj-money tvj-day-pnl' : netPnl(t) < 0 ? 'tvj-neg' : 'tvj-pos', text: `${money(Math.round(netPnl(t) * 100) / 100)}${r === null ? '' : ` · ${rLabel(r)}`}` });
     const open = this.editing.has(t.id);
     right.createEl('button', { text: tx('Share'), cls: 'tvj-day-notes-btn' }).addEventListener('click', (e) => {
       e.stopPropagation();
@@ -553,7 +553,7 @@ class ReviewCardModal extends ThemedModal {
   constructor(app, plugin, scope, opts = {}) {
     super(app);
     this.plugin = plugin;
-    this.accountScope = scope || 'all';
+    this.accountScope = scope || homeScope(plugin);
     this.range = opts.range || 'day';
     this.date = opts.date || '';
     this.fixedDate = opts.date || '';
@@ -730,11 +730,11 @@ function shortDuration(seconds) {
 
 /** The four facts printed along the bottom of a single trade's card. */
 function tradeFacts(t) {
-  const price = tickPrice;
+  const price = (v) => tickPrice(v, t);
   const facts = [
     ['ENTRY', t.pnlOnly ? '—' : price(t.entry)],
     ['EXIT', t.pnlOnly ? '—' : price(t.exit)],
-    ['SIZE', t.pnlOnly ? '—' : `${t.qty}${t.market === 'cfd' ? ' lot' : ''}`],
+    ['SIZE', t.pnlOnly ? '—' : sizeText(t)],
     t.duration > 0 ? ['HELD', shortDuration(t.duration)] : ['STOP', t.stop === null ? '—' : price(t.stop)],
   ];
   if (t.account && t.account !== NO_ACCOUNT) facts.account = t.account; // printed beside the holder's name
@@ -1158,7 +1158,7 @@ class TradeCardModal extends ThemedModal {
 
     const chosen = this.plugin.renderSkinPicker(contentEl, this.plugin.ownRank(), () => rerender(this), { single: true });
     if ((CARD_SKINS.find((k) => k.key === chosen) || {}).layout === 'ticket' && !TICKET_FONTS_READY) ticketFonts().then(() => { if (contentEl.isConnected) rerender(this); });
-    mountFlexCard(this, contentEl, { trades: [t], title: `${t.symbol} · ${t.direction}`, label: `${t.date} · ${t.time}`, mode: this.mode, chosen, facts: tradeFacts(t), saveName: `${t.date} ${t.symbol} ${t.direction}` });
+    mountFlexCard(this, contentEl, { trades: [t], title: `${t.symbol} · ${tx(t.direction === 'short' ? 'Short' : 'Long')}`, label: `${t.date} · ${t.time}`, mode: this.mode, chosen, facts: tradeFacts(t), saveName: `${t.date} ${t.symbol} ${t.direction}` });
   }
 
   /** The chart: the trade on the price it was taken in, in the card design picked (your picture too). The price is
@@ -1400,7 +1400,7 @@ class FlexCardModal extends ThemedModal {
   constructor(app, plugin, scope, period) {
     super(app);
     this.plugin = plugin;
-    this.accountScope = scope || 'all';
+    this.accountScope = scope || homeScope(plugin);
     this.period = period || 'all';
     this.mode = 'money';
     this.moving = new MovingCard(plugin);
@@ -1448,7 +1448,7 @@ class DashboardView extends ItemView {
   constructor(leaf, plugin) {
     super(leaf);
     this.plugin = plugin;
-    this.accountScope = 'all';
+    this.accountScope = homeScope(plugin);
     this.period = 'all';
     const pendingTab = plugin.pendingDashboardTab;
     this.tab = pendingTab ? pendingTab.tab : 'overview';

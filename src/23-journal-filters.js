@@ -91,7 +91,7 @@ class JournalView extends ItemView {
   constructor(leaf, plugin) {
     super(leaf);
     this.plugin = plugin;
-    this.accountScope = 'all';
+    this.accountScope = homeScope(plugin);
     this.period = 'all';
     this.filter = emptyJournalFilter();
     this.showFilters = false;
@@ -163,7 +163,7 @@ class JournalView extends ItemView {
         ...(isLiquid() ? [['calendar', 'Share day', "A day's P&L card, or a week or month", () => new PeriodCardModal(this.app, this.plugin, this.accountScope, (latest && latest.date) || isoDay(new Date()), 'day').open()]] : []),
         ['calendar-range', 'Review card', 'A week or a range, for sharing', () => new ReviewCardModal(this.app, this.plugin, this.accountScope).open()],
         ['calendar-days', 'Month card', 'The month\'s calendar in R and dollars', () => new MonthCardModal(this.app, this.plugin, this.accountScope).open()],
-        ['sparkles', 'Vision Wrapped', 'Your weekly story, archetype & share card', () => openVisionWrapped(this.plugin)],
+        ['sparkles', 'Vision Wrapped', 'Your monthly story, archetype & share card', () => openVisionWrapped(this.plugin)],
         ['package', 'Share the journal', 'A package of your trades for a mentor or a friend', () => new PackageModal(this.app, this.plugin).open()],
       ]);
     }, { title: tx('Share'), width: 348 }));
@@ -554,18 +554,18 @@ class JournalView extends ItemView {
       side.createSpan({ text: t.direction, cls: `tvj-side ${t.direction === 'long' ? 'is-long' : 'is-short'}` });
       if (!isCounted(t)) side.createSpan({ cls: `tvj-kind is-${t.kind}`, text: TRADE_KINDS[t.kind], attr: { title: isLiquid() ? 'Not counted in your P&L or accounts' : 'Not counted in your P&L, accounts or rank' } });
       const legs = t.entries || [];
-      const entryCell = tr.createEl('td', { text: t.pnlOnly ? '—' : shownPrice(t.entry), cls: OPT });
-      if (legs.length > 1) entryCell.createSpan({ cls: 'tvj-pyramid', text: `×${legs.length}`, attr: { title: legs.join('\n'), 'aria-label': `${legs.length} entries` } });
+      const entryCell = tr.createEl('td', { text: t.pnlOnly ? '—' : shownPrice(t.entry, t), cls: OPT });
+      if (legs.length > 1) entryCell.createSpan({ cls: 'tvj-pyramid', text: `×${legs.length}`, attr: { title: legs.map((e) => legText(e, t)).join('\n'), 'aria-label': `${legs.length} entries` } });
       const outs = t.exits || [];
-      const exitCell = tr.createEl('td', { text: t.pnlOnly ? '—' : shownPrice(t.exit), cls: OPT });
-      if (outs.length > 1) exitCell.createSpan({ cls: 'tvj-pyramid', text: `×${outs.length}`, attr: { title: outs.join('\n'), 'aria-label': `${outs.length} exits` } });
+      const exitCell = tr.createEl('td', { text: t.pnlOnly ? '—' : shownPrice(t.exit, t), cls: OPT });
+      if (outs.length > 1) exitCell.createSpan({ cls: 'tvj-pyramid', text: `×${outs.length}`, attr: { title: outs.map((e) => legText(e, t)).join('\n'), 'aria-label': `${outs.length} exits` } });
       tr.createEl('td', { text: t.pnlOnly ? '—' : String(t.qty), cls: OPT });
       const acct = tr.createEl('td', { cls: OPT });
       if (t.account) acct.createSpan({ cls: 'tvj-acct-dot', attr: { style: `--tvj-acct: ${accountTone(t.account)}`, 'aria-hidden': 'true' } });
       acct.appendText(t.account || '—');
       tr.createEl('td', { text: (t.setups || []).join(', ') || '—', cls: OPT });
       tr.createEl('td', { text: money(netPnl(t)), cls: pnlClass(netPnl(t)) });
-      if (showR) tr.createEl('td', { text: r === null ? '—' : `${r.toFixed(2)}R`, cls: SLIM });
+      if (showR) tr.createEl('td', { text: rLabel(r), cls: SLIM });
       const cell = tr.createEl('td', { cls: 'tvj-actions' });
       cell.createEl('button', { text: '✎', attr: { 'aria-label': 'Edit this trade' } }).addEventListener('click', (e) => {
         e.stopPropagation();
@@ -814,6 +814,7 @@ class JournalView extends ItemView {
         a.createSpan({ cls: 'tvj-acct-dot', attr: { style: `--tvj-acct: ${accountTone(t.account)}`, 'aria-hidden': 'true' } });
         a.appendText(t.account);
       };
+      const prices = priceLine(t);
       if (rows) {
         grade(el); ident(el);
         el.createSpan({ cls: 'tvj-lq-row-gap' });
@@ -827,7 +828,8 @@ class JournalView extends ItemView {
           sb.addEventListener('click', (e) => { e.stopPropagation(); new TradeCardModal(this.app, this.plugin, x).open(); });
         }
         el.createSpan({ cls: `tvj-lq-row-pnl tvj-lq-money ${pnlClass(pnl)}`, text: signed(pnl) });
-        el.createSpan({ cls: `tvj-lq-row-r ${r > 0 ? 'is-gain' : r < 0 ? 'is-lose' : ''}`, text: r === null ? '' : `${r > 0 ? '+' : ''}${r.toFixed(1)}R` });
+        el.createSpan({ cls: `tvj-lq-row-r ${r > 0 ? 'is-gain' : r < 0 ? 'is-lose' : ''}`, text: r === null ? '' : rLabel(r, 1) });
+        if (prices) el.createSpan({ cls: 'tvj-lq-prices', text: prices });
         return;
       }
       // the card: who and what on top, the P&L big on the right
@@ -847,7 +849,7 @@ class JournalView extends ItemView {
       }
       const money2 = tail.createDiv({ cls: 'tvj-lq-trade-pnl' });
       money2.createDiv({ cls: `tvj-lq-money ${pnlClass(pnl)}`, text: signed(pnl) });
-      if (r !== null) money2.createDiv({ cls: `tvj-lq-trade-r ${r > 0 ? 'is-gain' : r < 0 ? 'is-lose' : ''}`, text: `${r > 0 ? '+' : ''}${r.toFixed(1)}R` });
+      if (r !== null) money2.createDiv({ cls: `tvj-lq-trade-r ${r > 0 ? 'is-gain' : r < 0 ? 'is-lose' : ''}`, text: rLabel(r, 1) });
       // the tags: setup, session, partials, playbook; then confluences with coloured dots; then how it felt
       const chips = (cls) => el.createDiv({ cls: `tvj-lq-chips ${cls || ''}` });
       const chip = (row, text, icon, cls) => {
@@ -869,6 +871,7 @@ class JournalView extends ItemView {
       }
       // the foot: when, how long, and whether the trade still needs a review
       const foot = el.createDiv({ cls: 'tvj-lq-trade-foot' });
+      if (prices) foot.createSpan({ cls: 'tvj-lq-prices', text: prices });
       const when = foot.createDiv({ cls: 'tvj-lq-when' });
       when.createSpan({ text: new Date(`${t.date}T12:00:00`).toLocaleDateString(loc, { month: 'short', day: 'numeric', year: 'numeric' }) });
       if (t.time) when.createSpan({ text: t.time });

@@ -377,9 +377,14 @@ class StyleModal extends ThemedModal {
       }
     }
     presetsBox.createDiv({ cls: 'tvj-muted tvj-wall-credit', text: `${brandName()} originals · photos from Unsplash` });
-    const wallDir = this.plugin.manifest && this.plugin.manifest.dir, adapter = this.app && this.app.vault && this.app.vault.adapter;
-    if (wallDir && adapter && typeof adapter.exists === 'function') {
-      Promise.resolve(adapter.exists(`${wallDir}/art/wall/ridge.jpg`)).then((ok) => { if (!ok && presetsBox.isConnected) presetsBox.style.display = 'none'; }).catch(() => {});
+    const adapter = this.app && this.app.vault && this.app.vault.adapter;
+    if (adapter && typeof adapter.exists === 'function') {
+      this.plugin.wallDir().then(async (dir) => {
+        if (await adapter.exists(`${dir}/ridge.jpg`) || !presetsBox.isConnected) return;
+        presetsBox.empty(); // none downloaded: say where to get them instead of showing empty tiles
+        presetsBox.createDiv({ cls: 'tvj-muted', text: 'Backgrounds are a separate download. Unzip it and put the “Vision Backgrounds” folder at the top of your vault.' });
+        presetsBox.createEl('button', { text: 'Get the backgrounds' }).addEventListener('click', () => window.open(WALL_DOWNLOAD_URL));
+      }).catch(() => {});
     }
     wall.createEl('button', { text: own ? 'Change your picture' : 'Upload a picture or video' }).addEventListener('click', () => input.click());
     wall.createEl('button', { text: 'Use a video link' }).addEventListener('click', () => {
@@ -1327,7 +1332,7 @@ class PyramidModal extends ThemedModal {
         if (combine) combine.setButtonText(combineLabel(n)).setDisabled(!n);
       });
       const info = row.createDiv();
-      info.createDiv({ cls: 'tvj-pyramid-title', text: `${merged.date} · ${merged.symbol} ${merged.direction} · ${merged.account || NO_ACCOUNT} · ${tx(kind === 'partial' ? 'partial exits' : 'pyramid entries')}` });
+      info.createDiv({ cls: 'tvj-pyramid-title', text: `${merged.date} · ${merged.symbol} ${tx(merged.direction === 'short' ? 'Short' : 'Long')} · ${merged.account || NO_ACCOUNT} · ${tx(kind === 'partial' ? 'partial exits' : 'pyramid entries')}` });
       for (const leg of kind === 'partial' ? merged.exits : merged.entries) info.createDiv({ cls: 'tvj-muted', text: leg });
       const pnl = netPnl(merged);
       const result = info.createDiv({ cls: 'tvj-pyramid-result' });
@@ -1620,7 +1625,7 @@ class PackageModal extends ThemedModal {
     this.plugin = plugin;
     this.pickedItems = Array.isArray(pickedItems) && pickedItems.length ? pickedItems : null;
     this.period = 'd30';
-    this.accountScope = 'all';
+    this.accountScope = homeScope(plugin);
     this.name = '';
     this.withMedia = true;
     this.incoming = null; // { fileName, files, root, manifest }
@@ -1818,7 +1823,7 @@ class ReviewModal extends ThemedModal {
     const who = top.createDiv();
     const title = who.createDiv({ cls: 'tvj-review-symbol' });
     title.createSpan({ text: t.symbol });
-    title.createSpan({ cls: `tvj-review-side is-${t.direction}`, text: t.direction === 'long' ? 'Long' : 'Short' });
+    title.createSpan({ cls: `tvj-review-side is-${t.direction}`, text: tx(t.direction === 'short' ? 'Short' : 'Long') });
     who.createDiv({ cls: 'tvj-muted tvj-review-when', text: [`${t.date} · ${t.time}`, t.account].filter(Boolean).join(' · ') });
     top.createDiv({ cls: `tvj-review-pnl ${isLiquid() ? 'tvj-money' : pnl > 0 ? 'tvj-pos' : pnl < 0 ? 'tvj-neg' : ''}`, text: `${pnl > 0 ? '+' : ''}${money(Math.round(pnl * 100) / 100)}` });
     const chips = card.createDiv({ cls: 'tvj-review-chips' });
@@ -1827,10 +1832,10 @@ class ReviewModal extends ThemedModal {
       c.createSpan({ cls: 'tvj-muted', text: label });
       c.createSpan({ text: value });
     };
-    const price = tickPrice;
+    const price = (v) => tickPrice(v, t);
     const r = rMultiple(t);
-    if (r !== null) chip('R', `${r >= 0 ? '+' : ''}${r.toFixed(2)}`);
-    if (!t.pnlOnly) chip('Size', `${t.qty}${t.market === 'cfd' ? ' lot' : ''}`);
+    if (r !== null) chip('R', rLabel(r).replace(/R$/, ''));
+    if (!t.pnlOnly) chip('Size', sizeText(t));
     if (t.entry || t.exit) chip('Entry → exit', `${price(t.entry)} → ${price(t.exit)}`);
     if ((t.entries || []).length > 1) chip('Pyramid', `${t.entries.length} entries`);
     if ((t.exits || []).length > 1) chip('Partial exits', `${t.exits.length} exits`);

@@ -273,6 +273,9 @@ let demoAccountsNow = () => new Set();
 // and the breached ones, for the Active accounts scope
 let breachedAccountsNow = () => new Set();
 
+/** What a screen shows before an account is picked: the accounts still alive while the picker's Hide breached is on. */
+const homeScope = (plugin) => (plugin.settings && plugin.settings.scopeHideBreached ? 'active' : 'all');
+
 /** A scope's name: All accounts, Active accounts (the breached ones left out), or the account's or group's name. */
 const scopeLabel = (scope) => (scope === 'active' ? 'Active accounts' : String(scope || 'all') === 'all' ? 'All accounts' : String(scope).replace(/^(account|group):/, ''));
 

@@ -32,8 +32,8 @@ function vcShown(settings) {
 /** The stop and target lines a trade card can draw: [{ price, label }], only the ones that are on and known. */
 function vcLevels(t, show) {
   const out = [];
-  if (show.sl && Number.isFinite(t.stop) && t.stop !== null) out.push({ price: Number(t.stop), label: 'SL' });
-  if (show.tp && Number.isFinite(t.target) && t.target !== null) out.push({ price: Number(t.target), label: 'TP' });
+  if (show.sl && Number.isFinite(t.stop) && t.stop !== null) out.push({ price: Number(t.stop), label: `SL ${tickPrice(t.stop, t)}` });
+  if (show.tp && Number.isFinite(t.target) && t.target !== null) out.push({ price: Number(t.target), label: `TP ${tickPrice(t.target, t)}` });
   return out;
 }
 /** The price span a trade card's line is fitted to: the prices themselves and any level drawn, with a thin margin, so
@@ -44,19 +44,54 @@ function vcPriceSpan(prices, levels) {
   const pad = (hi - lo || Math.abs(hi) * 0.001 || 1) * 0.07;
   return { lo: lo - pad, hi: hi + pad };
 }
-/** Dashed level lines (SL, TP) across a box, each labelled at its right end. */
-function vcLevelLines(ctx, box, levels, Y, pal, micro) {
+/** The room an entry or exit dot and its ENTRY / EXIT tag take, so a level label can keep clear of them. */
+function vcMarkRoom(x, y, dot, micro) {
+  const ls = Math.max(9, Math.round(micro * 0.85));
+  return { x0: x - Math.max(dot * 1.4, ls * 2.4), x1: x + Math.max(dot * 1.4, ls * 2.4), y0: y - dot - ls - 8, y1: y + dot + ls + 8 };
+}
+/** Entry and exit dot centres, pushed apart along x (about their midpoint) when they would touch: a quick scalp or a
+ *  scratch keeps two readable dots instead of one smudge. */
+function vcMarkSpread(ex, ey, xx, xy, dot) {
+  const need = dot * 2.6, dx = xx - ex, dy = xy - ey;
+  if (Math.hypot(dx, dy) >= need) return { ex, ey, xx, xy };
+  const half = Math.sqrt(Math.max(0, need * need - dy * dy)) / 2, mid = (ex + xx) / 2;
+  return { ex: mid - half, ey, xx: mid + half, xy };
+}
+/** Dashed level lines (SL, TP) across a box, each labelled at an end on a side where it meets no dot (`avoid`: rooms from
+ *  vcMarkRoom) and no other label: the higher level reads above its line, the lower one below. */
+function vcLevelLines(ctx, box, levels, Y, pal, micro, avoid = [], path = []) {
   if (!levels || !levels.length) return;
   ctx.save();
   ctx.setLineDash([Math.max(3, box.h / 90), Math.max(6, box.h / 45)]);
   ctx.lineWidth = Math.max(1, box.h / 400);
   ctx.strokeStyle = pal.muted;
+  const ls = Math.max(9, Math.round(micro * 0.85));
+  ctx.font = `500 ${ls}px ${VC_MONO}`;
+  const hits = (a, b) => a.x0 < b.x1 && a.x1 > b.x0 && a.y0 < b.y1 && a.y1 > b.y0;
+  // `path`: the price line's screen points; a label never sits where the line runs through it
+  const crossed = (r) => path.some((p, i) => {
+    const q = path[i + 1];
+    if (!q) return p.x >= r.x0 && p.x <= r.x1 && p.y >= r.y0 - 3 && p.y <= r.y1 + 3;
+    for (let k = 0; k <= 8; k++) { const x = p.x + (q.x - p.x) * k / 8, y = p.y + (q.y - p.y) * k / 8; if (x >= r.x0 && x <= r.x1 && y >= r.y0 - 3 && y <= r.y1 + 3) return true; }
+    return false;
+  });
+  const placed = [];
+  const top = Math.max(...levels.map((l) => l.price));
   for (const l of levels) {
     const y = Math.round(Y(l.price)) + 0.5;
     ctx.beginPath(); ctx.moveTo(box.x, y); ctx.lineTo(box.x + box.w, y); ctx.stroke();
-    const ls = Math.max(9, Math.round(micro * 0.85));
-    const above = y - 6 - ls > box.y;
-    vcLabel(ctx, l.label, box.x + box.w, above ? y - 6 : y + ls + 4, ls, pal.muted, 'right');
+    const w = ctx.measureText(l.label.toUpperCase()).width + ls * 0.14 * l.label.length;
+    const prefer = levels.length > 1 && l.price !== top ? ['below', 'above'] : ['above', 'below'];
+    let pick = null, clear = false;
+    for (const side of prefer) for (const at of ['right', 'left']) {
+      if (clear) break;
+      const by = side === 'above' ? y - 6 : y + ls + 4;
+      const r = { x0: at === 'right' ? box.x + box.w - w : box.x, x1: at === 'right' ? box.x + box.w : box.x + w, y0: by - ls, y1: by, side, at, by };
+      if (!pick) pick = r;
+      if (!avoid.some((a) => hits(r, a)) && !placed.some((a) => hits(r, a)) && !crossed(r)) { pick = r; clear = true; }
+    }
+    placed.push(pick);
+    vcLabel(ctx, l.label, pick.at === 'right' ? box.x + box.w : box.x, pick.by, ls, pal.muted, pick.at === 'right' ? 'right' : 'left');
   }
   ctx.restore();
 }
@@ -162,6 +197,22 @@ function vcRound(ctx, x, y, w, h, r) {
 
 /** The frame every Vision card shares: a flat skin, Inter Tight wordmark, date and one top divider.
  *  Returns the box the card's middle goes in: { x, y, w, h, u } (u: one unit, 1% of the card's short-side measure). */
+/** A still picture scaled and cropped to the card once, then reused: a replay redraws the card every frame, and scaling
+ *  a 12-megapixel photo each time dropped frames. Null for a video (its frames change) or with no document to cache in. */
+const VC_PICTURE_CACHE = new WeakMap();
+function vcPictureAt(picture, r, W, H) {
+  if (typeof document === 'undefined' || (typeof HTMLVideoElement !== 'undefined' && picture instanceof HTMLVideoElement)) return null;
+  const key = [r.sx, r.sy, r.cw, r.ch, W, H].join(',');
+  const hit = VC_PICTURE_CACHE.get(picture);
+  if (hit && hit.key === key) return hit.canvas;
+  const c = document.createElement('canvas');
+  const cx = c && c.getContext && c.getContext('2d');
+  if (!cx) return null;
+  c.width = W; c.height = H;
+  cx.drawImage(picture, r.sx, r.sy, r.cw, r.ch, 0, 0, W, H);
+  VC_PICTURE_CACHE.set(picture, { key, canvas: c });
+  return c;
+}
 function vcFrame(ctx, W, H, pal, skin, opts = {}) {
   const { right, picture, dim, crop } = opts;
   const u = Math.min(W, H * 1.25) / 100; // 16:9 cards keep readable type instead of shrinking to their height
@@ -176,7 +227,9 @@ function vcFrame(ctx, W, H, pal, skin, opts = {}) {
     const r = vcVideoCropRect(sw, sh, W, H, crop);
     ctx.fillStyle = '#000000';
     ctx.fillRect(0, 0, W, H);
-    ctx.drawImage(picture, r.sx, r.sy, r.cw, r.ch, 0, 0, W, H);
+    const still = vcPictureAt(picture, r, W, H);
+    if (still) ctx.drawImage(still, 0, 0, W, H);
+    else ctx.drawImage(picture, r.sx, r.sy, r.cw, r.ch, 0, 0, W, H);
   } else {
     ctx.fillStyle = skin === 'glass' ? '#000000' : pal.bg;
     ctx.fillRect(0, 0, W, H);
@@ -260,7 +313,17 @@ function vcPriceLine(ctx, box, chart, t, pal, tone, progress = 1, micro = 11, op
   const dot = Math.max(4, box.h / 26);
   ctx.save();
   if (drawn < 1) { ctx.beginPath(); ctx.rect(box.x - dot * 2, box.y - dot * 2 - micro, dot * 4 + box.w * drawn, box.h + dot * 4 + micro * 2); ctx.clip(); }
-  vcLevelLines(ctx, box, levels, Y, pal, micro);
+  // where the entry and exit dots go: on the line, but held apart when a quick trade would put one on top of the other
+  const both = marks.entry >= 0 && marks.exit > marks.entry;
+  const at = both ? vcMarkSpread(X(marks.entry), Y(pts[marks.entry].price), X(marks.exit), Y(pts[marks.exit].price), dot) : null;
+  const room = [];
+  if (marksOn && marks.entry >= 0) {
+    room.push(vcMarkRoom(at ? at.ex : X(marks.entry), at ? at.ey : Y(pts[marks.entry].price), dot, micro));
+    if (at) room.push(vcMarkRoom(at.xx, at.xy, dot, micro));
+  }
+  // the entry price as a quiet hairline, so SL, entry and TP read as three levels
+  if (marks.entry >= 0 && levels.length) { ctx.fillStyle = pal.line; ctx.fillRect(box.x, Math.round(Y(pts[marks.entry].price)), box.w, 1); }
+  vcLevelLines(ctx, box, levels, Y, pal, micro, room, pts.map((p, i) => ({ x: X(i), y: Y(p.price) })));
   ctx.lineJoin = 'round';
   ctx.lineCap = 'round';
   ctx.lineWidth = Math.max(1.5, box.h / 90);
@@ -276,8 +339,8 @@ function vcPriceLine(ctx, box, chart, t, pal, tone, progress = 1, micro = 11, op
     ctx.stroke();
     const goUp = pts[marks.exit].price >= pts[marks.entry].price;
     if (!marksOn) { ctx.restore(); return true; }
-    if (X(marks.entry) <= box.x + box.w * drawn + 0.5) vcMarkDot(ctx, box, X(marks.entry), Y(pts[marks.entry].price), dot, pal, tone, false, tx('Entry'), goUp, micro);
-    if (X(marks.exit) <= box.x + box.w * drawn + 0.5) vcMarkDot(ctx, box, X(marks.exit), Y(pts[marks.exit].price), dot, pal, tone, true, tx('Exit'), !goUp, micro);
+    if (X(marks.entry) <= box.x + box.w * drawn + 0.5) vcMarkDot(ctx, box, at.ex, at.ey, dot, pal, tone, false, tx('Entry'), goUp, micro);
+    if (X(marks.exit) <= box.x + box.w * drawn + 0.5) vcMarkDot(ctx, box, at.xx, at.xy, dot, pal, tone, true, tx('Exit'), !goUp, micro);
   } else if (marksOn && marks.entry >= 0 && X(marks.entry) <= box.x + box.w * drawn + 0.5) {
     vcMarkDot(ctx, box, X(marks.entry), Y(pts[marks.entry].price), dot, pal, tone, false, tx('Entry'), true, micro);
   }
@@ -297,7 +360,7 @@ function vcDirectPriceLine(ctx, box, t, pal, tone, progress = 1, micro = 11, opt
   const y0 = Y(entry), y1 = Y(exit);
   const dot = Math.max(4, box.h / 26);
   ctx.save();
-  vcLevelLines(ctx, box, levels, Y, pal, micro);
+  vcLevelLines(ctx, box, levels, Y, pal, micro, opts.marks === false ? [] : [vcMarkRoom(x0, y0, dot, micro), vcMarkRoom(x1, y1, dot, micro)]);
   ctx.fillStyle = pal.line;
   ctx.fillRect(box.x, Math.round(y0), box.w, 1);
   const curX = x0 + (x1 - x0) * drawn, curY = y0 + (y1 - y0) * drawn;
@@ -320,10 +383,10 @@ function vcDirectPriceLine(ctx, box, t, pal, tone, progress = 1, micro = 11, opt
 function vcTradeFacts(t, show = VC_SHOW) {
   const out = [];
   const r = rMultiple(t);
-  if (show.prices && !t.pnlOnly && Number.isFinite(Number(t.entry))) out.push(['Entry', tickPrice(t.entry)]);
-  if (show.prices && !t.pnlOnly && Number.isFinite(Number(t.exit))) out.push(['Exit', tickPrice(t.exit)]);
-  if (show.size && !t.pnlOnly && t.qty) out.push(['Size', `${t.qty}${t.market === 'cfd' ? ' lot' : ''}`]);
-  if (show.r && r !== null) out.push(['R', `${r > 0 ? '+' : ''}${r.toFixed(2)}R`]);
+  if (show.prices && !t.pnlOnly && Number.isFinite(Number(t.entry))) out.push(['Entry', tickPrice(t.entry, t)]);
+  if (show.prices && !t.pnlOnly && Number.isFinite(Number(t.exit))) out.push(['Exit', tickPrice(t.exit, t)]);
+  if (show.size && !t.pnlOnly && t.qty) out.push(['Size', sizeText(t)]);
+  if (show.r && r !== null) out.push(['R', rLabel(r)]);
   if (show.held && t.duration > 0) out.push(['Held', shortDuration(t.duration)]);
   if (show.setup && (t.setups || []).length) out.push(['Setup', t.setups[0]]);
   const rules = tradeRules(t);
@@ -333,7 +396,7 @@ function vcTradeFacts(t, show = VC_SHOW) {
 
 const VC_TONE = { win: 'up', loss: 'down', even: 'even' };
 const VC_WORD = { win: 'win', loss: 'loss', even: 'break-even' };
-const vcSignedR = (r) => (r === null || !Number.isFinite(r) ? '' : `${r > 0 ? '+' : ''}${r.toFixed(2)}R`);
+const vcSignedR = (r) => (r === null || !Number.isFinite(r) ? '' : rLabel(r));
 const vcSignedMoney = (n) => `${n > 0 ? '+' : ''}${money(n)}`;
 
 /** How tall a facts grid of `n` figures is. */
@@ -342,29 +405,19 @@ function vcGridHeight(n, cellH, gap) {
   return rows ? rows * cellH + (rows - 1) * gap : 0;
 }
 
-/** A facts grid: two columns of glass tiles (Glass) or hairline rows (Light report). */
+/** A facts grid: two columns of hairline rows, in every skin (trade cards carry no boxes). */
 function vcFactsGrid(ctx, grid, facts, pal, u, micro, cellH, gap) {
   const colW = (grid.w - gap) / 2;
   facts.forEach(([label, value], i) => {
     const cx = grid.x + (i % 2) * (colW + gap);
     const cy = grid.y + Math.floor(i / 2) * (cellH + gap);
-    const inset = pal.tile ? u * 2.4 : 0;
-    if (pal.tile) {
-      vcRound(ctx, cx, cy, colW, cellH, u * 2.2);
-      ctx.fillStyle = pal.tile;
-      ctx.fill();
-      ctx.strokeStyle = pal.line;
-      ctx.lineWidth = 1;
-      ctx.stroke();
-    } else {
-      ctx.fillStyle = pal.line;
-      ctx.fillRect(cx, cy, colW, 1);
-    }
-    vcLabel(ctx, tx(label), cx + inset, cy + (pal.tile ? inset + micro * 0.8 : micro * 1.9), micro, pal.muted, 'left', colW - inset * 2);
-    const vSize = vcFit(ctx, String(value), (s) => `400 ${s}px ${VC_SANS}`, Math.round(u * 4.2), colW - inset * 2);
+    ctx.fillStyle = pal.line;
+    ctx.fillRect(cx, cy, colW, 1);
+    vcLabel(ctx, tx(label), cx, cy + micro * 1.9, micro, pal.muted, 'left', colW);
+    const vSize = vcFit(ctx, String(value), (s) => `400 ${s}px ${VC_SANS}`, Math.round(u * 4.2), colW);
     ctx.fillStyle = pal.ink;
     ctx.textAlign = 'left';
-    ctx.fillText(String(value), cx + inset, cy + cellH - (pal.tile ? inset * 0.9 : u * 1.6) - vSize * 0.05);
+    ctx.fillText(String(value), cx, cy + cellH - u * 1.6 - vSize * 0.05);
   });
 }
 
@@ -429,7 +482,7 @@ function vcSpark(ctx, box, values, pal, tone, progress = 1) {
 /** Bars around a zero line, one per value (a day: one per trade; a week: one per day). A win stands above the line,
  *  a loss hangs below it, each as tall as its size against the largest, so a big win and a small loss look different.
  *  The zero line sits where the largest win and loss put it. `labels` (short, optional) go under the bars. */
-function vcBars(ctx, box, values, pal, progress = 1, micro = 11, labels = null) {
+function vcBars(ctx, box, values, pal, progress = 1, micro = 11, labels = null, useR = false) {
   const vals = (values || []).map((v) => (Number.isFinite(v) ? v : 0));
   if (!vals.length) return false;
   const up = Math.max(0, ...vals), down = Math.max(0, ...vals.map((v) => -v));
@@ -446,7 +499,8 @@ function vcBars(ctx, box, values, pal, progress = 1, micro = 11, labels = null) 
   vals.forEach((v, i) => {
     const h = (Math.abs(v) / span) * area.h * grow;
     const x = area.x + slot * i + (slot - bw) / 2;
-    const tone = pal[VC_TONE[vcOutcome(v)]];
+    // R is not dollars: the break-even range (Style > Money) only applies to money
+    const tone = pal[VC_TONE[useR ? (v > 0 ? 'win' : v < 0 ? 'loss' : 'even') : vcOutcome(v)]];
     if (h >= 1) {
       vcRound(ctx, x, v >= 0 ? zero - h : zero + 1, bw, h, Math.min(bw / 2, h / 2, 999));
       ctx.fillStyle = tone;
@@ -665,7 +719,7 @@ function drawVisionPeriodCard(canvas, d, o) {
     note: d.message || '',
     facts: vcPeriodFacts(d, useR),
     middleMin: d.chart ? 22 : 0, middleMax: o.h * 0.42,
-    middle: d.chart && d.chart.kind === 'bars' ? (ctx, b, k) => vcBars(ctx, b, d.chart.values, pal, o.progress === undefined ? 1 : o.progress, (k && k.micro) || 11, d.chart.labels)
+    middle: d.chart && d.chart.kind === 'bars' ? (ctx, b, k) => vcBars(ctx, b, d.chart.values, pal, o.progress === undefined ? 1 : o.progress, (k && k.micro) || 11, d.chart.labels, useR)
       : (d.chart ? d.chart.values : d.equity) && (d.chart ? d.chart.values : d.equity).length >= 2 ? (ctx, b) => vcSpark(ctx, b, d.chart ? d.chart.values : d.equity, pal, tone, o.progress === undefined ? 1 : o.progress) : null,
   });
 }
@@ -1164,7 +1218,8 @@ function vcDialog(modal, contentEl, spec) {
     }
   };
   syncExtra();
-  if (moving) autoplay();
+  // a card still fetching its line waits for it (spec.waiting) and plays once, instead of playing a stand-in and restarting
+  if (moving && !(spec.waiting && spec.waiting())) autoplay();
   if (hasBg && typeof plugin.loadPicture === 'function') {
     plugin.loadPicture('vision-card').then((pic) => {
       if (!pic || !canvas.isConnected) return;
@@ -1199,7 +1254,7 @@ function tradeShareText(trades, hideMoney = false) {
     const side = tx(t.direction === 'short' ? 'Short' : 'Long');
     const head = `${t.symbol || '—'} ${side}`;
     const cash = hideMoney ? '' : vcSignedMoney(net);
-    const rStr = r === null ? '' : `${r > 0 ? '+' : ''}${r.toFixed(2)}R`;
+    const rStr = r === null ? '' : rLabel(r);
     const result = cash && rStr ? `${cash} (${rStr})` : (cash || rStr);
     const when = [t.date, t.time].filter(Boolean).join(' ');
     const setups = (t.setups || []).join(', ');
@@ -1209,8 +1264,8 @@ function tradeShareText(trades, hideMoney = false) {
     const { head, result, when, setups, t } = lineOf(list[0]);
     const top = [head, result, when].filter(Boolean).join(' · ');
     const details = [
-      !t.pnlOnly && Number.isFinite(Number(t.entry)) && Number.isFinite(Number(t.exit)) ? `${tickPrice(t.entry)} → ${tickPrice(t.exit)}` : '',
-      !t.pnlOnly && t.qty ? `${t.qty}${t.market === 'cfd' ? ' lot' : ''}` : '',
+      !t.pnlOnly && Number.isFinite(Number(t.entry)) && Number.isFinite(Number(t.exit)) ? `${tickPrice(t.entry, t)} → ${tickPrice(t.exit, t)}` : '',
+      !t.pnlOnly && t.qty ? sizeText(t) : '',
       t.duration > 0 ? `${tx('Held')} ${shortDuration(t.duration)}` : '',
       setups,
     ].filter(Boolean).join(' · ');
@@ -1306,7 +1361,7 @@ class TradeShareSuggest extends FuzzySuggestModal {
     left.createSpan({ cls: 'tvj-muted', text: [t.date, t.time, t.account].filter(Boolean).join(' · ') });
     const hidden = !!(this.plugin.settings && this.plugin.settings.hideMoney);
     const r = rMultiple(t);
-    const metric = hidden ? (r === null ? '' : `${r > 0 ? '+' : ''}${r.toFixed(2)}R`) : vcSignedMoney(netPnl(t));
+    const metric = hidden ? (r === null ? '' : rLabel(r)) : vcSignedMoney(netPnl(t));
     if (metric) row.createSpan({ cls: 'tvj-trade-pick-right tvj-muted', text: metric });
   }
   onChooseItem(x) {
@@ -1336,13 +1391,17 @@ TradeCardModal.prototype.renderVisionTrade = function renderVisionTrade(contentE
       state.loading = false;
       state.chart = chart;
       if (this.vcLive) { this.vcLive.draw(); if (ui && ui.moving) ui.replay(); }
-    }).catch(() => { state.loading = false; if (this.vcLive) this.vcLive.draw(); });
+    }).catch(() => { state.loading = false; if (this.vcLive) { this.vcLive.draw(); if (ui && ui.moving) ui.replay(); } });
   };
   this.moving.stop();
+  // the line is asked for before the first draw, so Replay never starts on the stand-in and jumps when the data lands
+  const first = vcLook(settings, 'trade', 'chart');
+  if (first.chart || first.skin === 'chart') loadChart();
   ui = vcDialog(this, contentEl, {
+    waiting: () => state.loading,
     card: 'trade',
     third: ['chart', 'Replay'],
-    label: `${t.symbol} ${t.direction} ${tx('card')}`,
+    label: `${t.symbol} ${tx(t.direction === 'short' ? 'Short' : 'Long')} ${tx('card')}`,
     draw: (canvas, o) => drawVisionTradeCard(canvas, t, { ...o, hideMoney: !!settings.hideMoney || (!vcShown(settings).usd && rMultiple(t) !== null), showChart: o.chart || vcLook(settings, 'trade').skin === 'chart', chart: state.chart, loading: state.loading }),
     // Replay always has the line: it is what moves
     rows: (controls, look) => {
@@ -1385,17 +1444,13 @@ PeriodCardModal.prototype.renderVisionPeriod = function renderVisionPeriod(conte
   });
 };
 
-/** A day's figure for the month calendar: whole dollars (12.4k past 10,000), or R to one place; '' when unknown. */
+/** A day's figure for the month calendar. One rule for every cell: R to one place through rLabel (true minus, so a day under
+ *  0.05R reads "0.0R", never "-0.0R"), money in whole dollars with "k" from 1,000 (1.2k, 12.4k); '' when unknown. */
 function vcDayFigure(day, useR) {
-  if (useR) {
-    if (day.r === null || !Number.isFinite(day.r)) return '';
-    const a = Math.round(Math.abs(day.r) * 10) / 10;
-    return `${day.r > 0 ? '+' : day.r < 0 ? '−' : ''}${a}R`;
-  }
+  if (useR) return day.r === null || !Number.isFinite(day.r) ? '' : rLabel(day.r, 1);
   const v = Math.round(day.pnl);
-  const a = Math.abs(v);
-  const shown = a * (MONEY_FX.rate || 1);
-  const body = shown >= 10000 ? `${MONEY_FX.symbol}${(shown / 1000).toFixed(1).replace(/\.0$/, '')}k` : money(a);
+  const shown = Math.abs(v) * (MONEY_FX.rate || 1);
+  const body = shown >= 1000 ? `${MONEY_FX.symbol}${(shown / 1000).toFixed(1).replace(/\.0$/, '')}k` : money(Math.abs(v));
   return `${v > 0 ? '+' : v < 0 ? '−' : ''}${body}`;
 }
 
@@ -1655,7 +1710,7 @@ function drawVisionReviewCard(canvas, d, o) {
   const pal = vcPalette(o.skin, o.settings);
   const r = d.rules || { kept: 0, total: 0, pct: null };
   // no rule was ticked on these trades: the hero falls back to the win rate, so the card still says something
-  const outcome = !r.total ? vcOutcome(d.total) : r.pct >= 100 ? 'win' : r.pct < 50 ? 'loss' : 'even';
+  const outcome = !r.total ? (d.useR ? (d.total > 0 ? 'win' : d.total < 0 ? 'loss' : 'even') : vcOutcome(d.total)) : r.pct >= 100 ? 'win' : r.pct < 50 ? 'loss' : 'even';
   const tone = pal[VC_TONE[outcome]];
   const word = !r.total ? tx(VC_WORD[outcome]) : r.pct >= 100 ? tx('clean') : r.pct < 50 ? tx('broken') : tx('mixed');
   vcHeroCard(canvas, o, {

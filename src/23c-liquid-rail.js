@@ -161,7 +161,7 @@ function renderLiquidRail(view, rail) {
     sym.createSpan({ text: t.symbol || '?' });
     a.createSpan({ cls: `tvj-lq-money ${pnl < 0 ? 'tvj-neg' : 'tvj-pos'}`, text: signedMoney(Math.round(pnl * 100) / 100) });
     const b = row.createDiv({ cls: 'tvj-rail-row tvj-rail-meta' });
-    b.createSpan({ text: [t.playbook || (t.setups || [])[0], r === null ? '' : `${r > 0 ? '+' : ''}${r.toFixed(1)}R`].filter(Boolean).join(' · ') });
+    b.createSpan({ text: [t.playbook || (t.setups || [])[0], r === null ? '' : rLabel(r, 1)].filter(Boolean).join(' · ') });
     b.createSpan({ text: `${new Date(`${t.date}T12:00:00`).toLocaleDateString(loc, { month: 'short', day: 'numeric' })} ${t.time || ''}`.trim() });
     if (t.account) row.createDiv({ cls: 'tvj-rail-meta tvj-rail-acct', text: t.account });
     const open = () => plugin.openInSide(x.file);

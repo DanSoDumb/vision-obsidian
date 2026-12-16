@@ -639,10 +639,10 @@ function drawChartCard(canvas, t, opts = {}) {
   // the facts beside the P&L: four of them, the ones picked under Format (Facts)
   const held = Number.isFinite(t.duration) && t.duration > 0 ? (t.duration >= 3600 ? `${(t.duration / 3600).toFixed(1)} h` : t.duration >= 60 ? `${Math.round(t.duration / 60)} min` : `${Math.round(t.duration)} s`) : '—';
   const FACTS = {
-    entry: ['ENTRY', t.pnlOnly ? '—' : tickPrice(t.entry)],
-    exit: ['EXIT', t.pnlOnly ? '—' : tickPrice(t.exit)],
-    size: ['SIZE', t.pnlOnly ? '—' : `${t.qty}${t.market === 'cfd' ? ' lot' : ''}`],
-    return: ['RETURN', !Number.isFinite(r) ? '—' : `${r > 0 ? '+' : ''}${r.toFixed(2)}R`],
+    entry: ['ENTRY', t.pnlOnly ? '—' : tickPrice(t.entry, t)],
+    exit: ['EXIT', t.pnlOnly ? '—' : tickPrice(t.exit, t)],
+    size: ['SIZE', t.pnlOnly ? '—' : sizeText(t)],
+    return: ['RETURN', !Number.isFinite(r) ? '—' : rLabel(r)],
     held: ['HELD', held],
     setup: ['SETUP', ((t.setups || [])[0] || '—').slice(0, 16)],
     grade: ['GRADE', t.grade || '—'],

@@ -161,7 +161,7 @@ function drawTicketOn(ctx, t, opts = {}) {
   spaced('-0.5px');
   ctx.font = `700 30px ${SANS}`;
   ctx.fillStyle = ink;
-  const inText = hasPrices ? tickPrice(t.entry) : '—', outText = hasPrices ? tickPrice(t.exit) : '—';
+  const inText = hasPrices ? tickPrice(t.entry, t) : '—', outText = hasPrices ? tickPrice(t.exit, t) : '—';
   ctx.fillText(inText, L, ry + 16);
   const inW = ctx.measureText(inText).width;
   ctx.textAlign = 'right';

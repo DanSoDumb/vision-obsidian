@@ -39,7 +39,7 @@ function visionShell(plugin) {
     proto.__visionFlowRender = true;
   }
   if (typeof labMigrate === 'function') labMigrate(plugin); // 38r: the Day/Week choice moves from the browser's storage to the settings
-  // The Dashboard has one wrapper, here: the trade folder (38r), then Wrapped's weekend row (38w), go in after the usual screen.
+  // The Dashboard has one wrapper, here: the trade folder (38r), then Wrapped's month row (38w), go in after the usual screen.
   if (typeof DashboardView === 'function' && !DashboardView.prototype.__visionHome) {
     DashboardView.prototype.__visionHome = true;
     const base = DashboardView.prototype.renderLiquidHome;
@@ -47,7 +47,7 @@ function visionShell(plugin) {
       base.call(this, root, allItems, groups);
       if (!isLiquid() || (typeof isPriority === 'function' && isPriority(this.plugin.settings))) return;
       try { if (typeof labDaysHome === 'function') labDaysHome(this, root, allItems, groups); } catch (e) { console.error('Vision trade folder:', e); }
-      if (typeof wrappedHome === 'function') wrappedHome(this, root, allItems, groups); // 38w: the weekend row
+      if (typeof wrappedHome === 'function') wrappedHome(this, root, allItems, groups); // 38w: the month row
     };
   }
   plugin.register(() => { for (const name of LAB_MARKS) bodyAttr(name, null); if (typeof wrappedDrop === 'function') wrappedDrop(); });

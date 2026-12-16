@@ -5,14 +5,10 @@
 
 const PERIOD_UNITS = [['day', 'Daily', 'Share day'], ['week', 'Weekly', 'Share week'], ['month', 'Monthly', 'Share month']];
 const PERIOD_SIZES = [['wide', 'Wide', 1280, 720], ['photo', 'Photo', 1200, 900], ['square', 'Square', 1080, 1080], ['portrait', 'Portrait', 1080, 1350], ['story', 'Story', 1080, 1920]];
-/** The grounds: a base colour and soft lights (x, y, radius as shares of the card, colour). Drawn, not pictures. */
+/** The grounds: black and white only (a base and an optional grey light). A stored key that is gone (Aurora, Ember, Violet, Ocean, Gold) paints Graphite. */
 const PERIOD_BACKGROUNDS = [
-  { key: 'graphite', name: 'Graphite', base: '#050506', lights: [[0.85, 0.05, 0.7, 'rgba(120,130,150,0.22)']] },
-  { key: 'aurora', name: 'Aurora', base: '#04100f', lights: [[0.9, 0.1, 0.8, 'rgba(62,207,142,0.38)'], [0.1, 1, 0.7, 'rgba(56,140,255,0.28)']] },
-  { key: 'ember', name: 'Ember', base: '#120605', lights: [[0.9, 0.0, 0.8, 'rgba(255,120,60,0.42)'], [0.0, 1, 0.7, 'rgba(240,60,90,0.28)']] },
-  { key: 'violet', name: 'Violet', base: '#0a0612', lights: [[0.85, 0.1, 0.8, 'rgba(150,110,255,0.42)'], [0.1, 0.95, 0.7, 'rgba(255,90,200,0.22)']] },
-  { key: 'ocean', name: 'Ocean', base: '#030a14', lights: [[0.8, 0.1, 0.85, 'rgba(60,150,255,0.4)'], [0.05, 1, 0.7, 'rgba(40,220,230,0.24)']] },
-  { key: 'gold', name: 'Gold', base: '#0c0904', lights: [[0.9, 0.05, 0.8, 'rgba(255,196,80,0.4)'], [0.05, 1, 0.6, 'rgba(255,140,40,0.2)']] },
+  { key: 'graphite', name: 'Graphite', base: '#050506', lights: [[0.85, 0.05, 0.7, 'rgba(255,255,255,0.1)']] },
+  { key: 'ink', name: 'Ink', base: '#000000', lights: [] },
 ];
 const PERIOD_DEFAULTS = { bg: 'graphite', dim: 58, blur: 0, glow: 60, card: 'full', border: false, corners: 'rounded', size: 'wide', quality: 'standard' };
 
@@ -239,7 +235,7 @@ class PeriodCardModal extends ThemedModal {
   constructor(app, plugin, scope, date, unit = 'day') {
     super(app);
     this.plugin = plugin;
-    this.accountScope = scope || 'all';
+    this.accountScope = scope || homeScope(plugin);
     this.date = date || isoDay(new Date());
     this.unit = PERIOD_UNITS.some(([u]) => u === unit) ? unit : 'day';
     this.hideMoney = false;

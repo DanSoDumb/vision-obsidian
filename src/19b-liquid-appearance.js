@@ -277,8 +277,9 @@ class LiquidMoreModal extends ThemedModal {
     };
     row('clipboard-check', 'Review', pending ? `${pending} ${tx('to review')}` : tx('All reviewed'), () => new PendingTradeSuggest(this.app, plugin).open());
     row('calendar-days', 'Day review', tx('Today'), () => new DayReviewModal(this.app, plugin, isoDay(new Date()), plugin.todayScope()).open());
-    const wrappedMon = typeof wrappedLatestMonday === 'function' ? wrappedLatestMonday(plugin.getTrades().map((x) => x.trade), wrappedToday(plugin.settings.importZoneTo)) : '';
-    row('sparkles', 'Vision Wrapped', wrappedMon && typeof wrappedWeekLabel === 'function' ? wrappedWeekLabel(wrappedMon) : '', () => { if (typeof openVisionWrapped === 'function') openVisionWrapped(plugin); });
+    const wrToday = typeof wrappedToday === 'function' ? wrappedToday(plugin.settings.importZoneTo) : '';
+    const wrappedMon = typeof wrappedLatestMonth === 'function' ? wrappedLatestMonth(plugin.getTrades().map((x) => x.trade), wrToday) : '';
+    row('sparkles', 'Vision Wrapped', wrappedMon ? wrappedMonthLabel(wrappedMon, wrToday) : '', () => { if (typeof openVisionWrapped === 'function') openVisionWrapped(plugin); });
     row('wallet', 'Accounts', '', () => plugin.openView(ACCOUNTS_VIEW_TYPE));
     row('shield-alert', 'Risk circuit breaker', tx(plugin.settings.breaker && plugin.settings.breaker.on ? 'On' : 'Off'), () => new BreakerSettingsModal(this.app, plugin).open());
     row('git-fork', 'Strategy', '', () => plugin.openView(LOGIC_VIEW_TYPE));

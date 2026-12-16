@@ -51,7 +51,7 @@ function lqEye(plugin, parent) {
 function lqPageHead(root, title, sub, accent) {
   const top = root.createDiv({ cls: 'tvj-lq-pagehead' });
   const words = top.createDiv({ cls: 'tvj-lq-pagehead-words' });
-  words.createDiv({ cls: 'tvj-lq-pagetitle', text: tx(title) });
+  if (title) words.createDiv({ cls: 'tvj-lq-pagetitle', text: tx(title) });
   if (sub && accent) accentTitle(words, 'div', sub, 'tvj-lq-pagesub', accent);
   else if (sub) words.createDiv({ cls: 'tvj-lq-pagesub', text: sub });
   return top.createDiv({ cls: 'tvj-lq-pagehead-actions' });

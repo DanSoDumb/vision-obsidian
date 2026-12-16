@@ -458,7 +458,7 @@ class TrueVisionJournalPlugin extends Plugin {
     const today = isoDay(new Date());
     const mine = this.getTrades().map((x) => x.trade).filter((t) => t.date === today && t.account).sort(byTime);
     if (mine.length) return `account:${mine[mine.length - 1].account}`;
-    return this.settings.lastAccount ? `account:${this.settings.lastAccount}` : 'all';
+    return this.settings.lastAccount ? `account:${this.settings.lastAccount}` : homeScope(this);
   }
   /** Trades (newest first) and day notes that match a search: { trades: [{ file, trade }], days: [{ file, date,
    *  scope, owner }] }. A trade matches on its symbol, side, date, account, setups, mistakes, tags and what is
@@ -1125,7 +1125,13 @@ class TrueVisionJournalPlugin extends Plugin {
     if (old && old !== url && !Object.values(this.wallPresetUrls || {}).includes(old)) URL.revokeObjectURL(old); // after the videos moved to the new one
   }
 
-  /** A bundled background (art/wall) as a picture URL, read once and kept; thumb = the small preview. */
+  /** Where the backgrounds are: inside the plugin when they came with it, else the folder downloaded into the vault. */
+  async wallDir() {
+    const own = `${this.manifest.dir}/art/wall`, adapter = this.app.vault.adapter;
+    return !adapter.exists || await adapter.exists(`${own}/ridge.jpg`) ? own : WALL_FOLDER;
+  }
+
+  /** A background (see wallDir) as a picture URL, read once and kept; thumb = the small preview. */
   async wallPresetUrl(key, grey, thumb) {
     this.wallPresetUrls = this.wallPresetUrls || {};
     const name = `${key}${grey ? '-grey' : ''}`;
@@ -1133,7 +1139,7 @@ class TrueVisionJournalPlugin extends Plugin {
     // revoke guard in applyWallpaper checks
     const slot = thumb ? `thumb:${name}` : name;
     if (this.wallPresetUrls[slot]) return this.wallPresetUrls[slot];
-    const dir = `${this.manifest.dir}/art/wall`;
+    const dir = await this.wallDir();
     if (thumb) {
       try {
         const data = await this.app.vault.adapter.readBinary(`${dir}/thumb/${name}.jpg`);
@@ -1143,7 +1149,7 @@ class TrueVisionJournalPlugin extends Plugin {
     try {
       const path = `${dir}/${name}.jpg`;
       // on a phone the app's own file address is the sure way (a picture read into memory can come back empty there)
-      if (this.app.isMobile && this.app.vault.adapter.getResourcePath && !thumb) return (this.wallPresetUrls[slot] = this.app.vault.adapter.getResourcePath(path));
+      if (this.app.isMobile && this.app.vault.adapter.getResourcePath && !thumb) return !this.app.vault.adapter.exists || await this.app.vault.adapter.exists(path) ? (this.wallPresetUrls[slot] = this.app.vault.adapter.getResourcePath(path)) : '';
       const data = await this.app.vault.adapter.readBinary(path);
       return (this.wallPresetUrls[slot] = URL.createObjectURL(new Blob([data], { type: 'image/jpeg' })));
     } catch (e) { return ''; }
@@ -3818,6 +3824,18 @@ lyricsFor(now) {
     return (st.blown && s.hideBreached !== false) || (!st.blown && !!st.passed && s.hidePassed !== false);
   }
 
+  /** The picker's Hide breached pill, kept: every open screen on All accounts follows it, and new ones start there.
+   *  Gives the scope the screen with `scope` chosen should show now. */
+  async setHideBreachedScope(hide, scope, trades) {
+    this.settings.scopeHideBreached = hide;
+    const from = hide ? 'all' : 'active', to = homeScope(this);
+    const workspace = this.app && this.app.workspace;
+    if (workspace && workspace.iterateAllLeaves) workspace.iterateAllLeaves((leaf) => { if (leaf.view && leaf.view.accountScope === from) leaf.view.accountScope = to; });
+    await this.saveData(this.settings);
+    const gone = hide && scope.startsWith('account:') && accountStatus(scope.slice(8), trades.filter(isCounted), this.settings.accountInfo).blown;
+    return scope === from || gone ? to : scope;
+  }
+
   /** The choices of the account picker: all accounts, then each group, then each account (breached and passed ones
    *  hidden, see hiddenInPickers). Each: { value, text, name, kind ('all' | 'group' | 'account'), state, sub, net, line }
    *  where `line` is the running P&L by day (for the little chart) and `net` its last value. */
@@ -3836,7 +3854,8 @@ lyricsFor(now) {
     // All accounts, or Active accounts (the breached ones left out) when the sheet's Hide breached pill is on
     const total = this.allAccounts(trades).filter((a) => a !== NO_ACCOUNT).length;
     const demo = demoAccountsNow();
-    const out = [value === 'active'
+    const hide = !!this.settings.scopeHideBreached || value === 'active';
+    const out = [hide
       ? result({ value: 'active', text: 'Active accounts', name: 'Active accounts', kind: 'all', state: 'all', sub: `${this.allAccounts(trades).filter((a) => a !== NO_ACCOUNT && !demo.has(a) && !accountStatus(a, trades, info).blown).length} of ${total} accounts` }, 'active')
       : result({ value: 'all', text: 'All accounts (total)', name: 'All accounts', kind: 'all', state: 'all', sub: `${total} accounts` }, 'all')];
     for (const g of groups) out.push(result({ value: `group:${g.name}`, text: `Group · ${g.name}`, name: g.name, kind: 'group', state: 'group', sub: `${(g.accounts || []).length} in the group` }, `group:${g.name}`));
@@ -3845,7 +3864,7 @@ lyricsFor(now) {
       if (!every && this.hiddenInPickers(a, trades, keep)) continue;
       const st = a === NO_ACCOUNT ? {} : accountStatus(a, trades, info);
       // with the sheet's Hide breached pill on, the breached accounts leave the list too, not only the total
-      if (value === 'active' && st.blown) continue;
+      if (hide && st.blown && a !== keep) continue;
       const state = st.blown ? 'blown' : st.passed ? 'passed' : a === NO_ACCOUNT ? 'none' : accountKind(a, info) === 'funded' ? 'funded' : 'eval';
       const sub = { blown: 'Breached', passed: 'Passed', none: 'Trades without an account', funded: 'Funded', eval: 'Evaluation' }[state];
       out.push(result({ value: `account:${a}`, text: st.blown ? `${a} · blown` : a, name: a, kind: 'account', state, sub }, `account:${a}`));
@@ -3858,17 +3877,32 @@ lyricsFor(now) {
    *  Escape work in it. */
   scopeSelect(parent, trades, groups, value, onChange, opts = {}) {
     // opts.every: the card pickers list breached and passed accounts too, as a card of a finished account is wanted
-    const options = this.scopeOptions(trades, groups, value, !!opts.every);
-    const current = options.find((o) => o.value === value) || options[0];
+    const optionsFor = (v) => this.scopeOptions(trades, groups, v, !!opts.every);
+    let chosen = value;
     // with onAdd, the pill and a round + key are one control, and the sheet ends with "Add account"
     const add = opts.onAdd ? () => new AddAccountModal(this.app, this, (name) => opts.onAdd(name)).open() : null;
     if (add) parent = parent.createDiv({ cls: 'tvj-scope-group' });
-    const pill = parent.createEl('button', { cls: 'tvj-scope-pill', attr: { 'aria-haspopup': 'listbox', 'aria-label': `${tx('Accounts')}: ${tx(current.name)}` } });
-    pill.createSpan({ cls: `tvj-scope-dot is-${current.state}` });
-    accentTitle(pill, 'span', current.name, current.kind === 'all' ? 'tvj-scope-name is-label' : 'tvj-scope-name', current.kind === 'all' ? 'last' : 'none'); // "All accounts", as on the Net P&L card
-    // the pill only names the choice: the P&L is on the page under it (and in the sheet, for each choice)
-    pill.createSpan({ cls: 'tvj-scope-caret', text: '▾' });
-    pill.addEventListener('click', () => this.openScopeSheet(pill, options, current.value, onChange, add, (v) => this.scopeOptions(trades, groups, v, !!opts.every)));
+    const pill = parent.createEl('button', { cls: 'tvj-scope-pill', attr: { 'aria-haspopup': 'listbox' } });
+    // the card dialogs keep this pill while only the card under it changes, so it names each new choice itself
+    const paint = () => {
+      const options = optionsFor(chosen);
+      const current = options.find((o) => o.value === chosen) || options[0];
+      chosen = current.value;
+      pill.empty();
+      pill.setAttribute('aria-label', `${tx('Accounts')}: ${tx(current.name)}`);
+      pill.createSpan({ cls: `tvj-scope-dot is-${current.state}` });
+      accentTitle(pill, 'span', current.name, current.kind === 'all' ? 'tvj-scope-name is-label' : 'tvj-scope-name', current.kind === 'all' ? 'last' : 'none'); // "All accounts", as on the Net P&L card
+      // the pill only names the choice: the P&L is on the page under it (and in the sheet, for each choice)
+      pill.createSpan({ cls: 'tvj-scope-caret', text: '▾' });
+    };
+    paint();
+    const pick = (v) => { chosen = v; paint(); onChange(v); };
+    const hideBreached = async (hide) => {
+      const next = await this.setHideBreachedScope(hide, chosen, trades);
+      if (next !== chosen) pick(next); else paint();
+      return chosen;
+    };
+    pill.addEventListener('click', () => this.openScopeSheet(pill, optionsFor(chosen), chosen, pick, add, optionsFor, hideBreached));
     if (add) {
       const plus = parent.createEl('button', { cls: 'tvj-scope-add', attr: { 'aria-label': tx('Add account') } });
       setIcon(plus, 'plus');
@@ -3878,7 +3912,7 @@ lyricsFor(now) {
   }
 
   /** `reoptions(value)` gives the choices again for another value: Hide breached redraws the sheet in place, open. */
-  openScopeSheet(pill, options, chosen, onChange, add, reoptions) {
+  openScopeSheet(pill, options, chosen, onChange, add, reoptions, hideBreached) {
     openSheet(pill, (sheet, close) => {
       let rows = [];
       // a quiet pill beside the title: All accounts without the breached ones
@@ -3887,15 +3921,15 @@ lyricsFor(now) {
       const draw = () => {
         for (const el of rows) el.remove();
         rows = [];
-        if (only) { only.toggleClass('is-on', chosen === 'active'); only.setAttribute('aria-pressed', String(chosen === 'active')); }
+        const hiding = !!this.settings.scopeHideBreached;
+        if (only) { only.toggleClass('is-on', hiding); only.setAttribute('aria-pressed', String(hiding)); }
         const at = (sheet.children || []).length;
         drawRows();
         rows = [...(sheet.children || [])].slice(at);
       };
-      if (only) only.addEventListener('click', (e) => {
+      if (only) only.addEventListener('click', async (e) => {
         e.stopPropagation();
-        chosen = chosen === 'active' ? 'all' : 'active';
-        onChange(chosen);
+        chosen = await hideBreached(!this.settings.scopeHideBreached);
         if (reoptions) options = reoptions(chosen);
         draw();
       });

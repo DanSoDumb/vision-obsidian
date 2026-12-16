@@ -1,7 +1,7 @@
-// TrueVision's brief: the Option API book read the way "The Range" lessons read it. Pure: no DOM, no network.
-// tvBrief(book) -> what kind of session the book describes, which model fits, the few levels that matter, and 2-3 plans.
-// It reads dealer positioning and volatility only. It cannot see VIX, the order flow or the tape, so what it cannot read
-// goes to the checklist, and its strength never goes above "3 of 3 signals agree": it is a thinking aid, not a signal.
+// The TrueVision brief: the Option API book read the way "The Range" lessons read it. Pure: no DOM, no network.
+// tvBrief(book) -> what kind of day the book describes, the key levels, the pivot and the targets each side of it.
+// It reads dealer positioning and volatility only. It cannot see price action or order flow, so it gives levels and
+// never a strategy: no entries, stops, direction calls or setups.
 
 /** A sentence with its numbers: the template (English, with {a} {b}...) goes through tx(), then the numbers go in. */
 const bt = (text, vars = {}) => Object.entries(vars).reduce((s, [k, v]) => s.split(`{${k}}`).join(String(v)), tx(text));
@@ -53,9 +53,8 @@ function tvBrief(book) {
   const fmt = (x) => (x === null || x === undefined ? '—' : x.toLocaleString('en-US', { maximumFractionDigits: 2 }));
   const levels = tvBriefLevels(book, o, px, em);
   const unit = ratio ? fut : (book.ticker || '');
-  const at = (l) => (l ? (ratio ? l.future : l.etf) : null);
+  const at = (l) => (ratio ? l.future : l.etf);
   const zero = levels.find((l) => l.names.includes('Zero gamma'));
-  const above = levels.filter((l) => l.etf > spot).reverse(), below = levels.filter((l) => l.etf < spot);
   const edgeLo = px(o.term[0] && o.term[0].low !== null ? o.term[0].low : spot - em), edgeHi = px(o.term[0] && o.term[0].high !== null ? o.term[0].high : spot + em);
   const emPts = Math.round(px(spot + em) - px(spot));
 
@@ -86,105 +85,42 @@ function tvBrief(book) {
   if (kind === 'short') { wide++; nw.push(tx('Short gamma widens the range (about 1.6x in the data)')); } else if (kind === 'long') { narrow++; nw.push(tx('Long gamma caps the range')); }
   const nkind = wide - narrow >= 2 ? 'wide' : narrow - wide >= 2 ? 'narrow' : 'mixed';
 
-  // 3. Model and bias. Model 01 is short gamma, 02 sits on zero gamma, 03 is long gamma.
-  const model = kind === 'short' ? '01' : kind === 'long' ? '03' : '02';
-  const side = kind === 'short' ? 'follow' : kind === 'long' ? 'fade' : 'wait';
-  const lean = kind === 'short' ? 'down' : 'none';
-  let strength = kind === 'zero' ? 1 : 2;
-  const fits = (kind === 'short' && nkind === 'wide') || (kind === 'long' && nkind === 'narrow');
-  const clashes = (kind === 'short' && nkind === 'narrow') || (kind === 'long' && nkind === 'wide');
-  if (fits) strength++; if (clashes) strength--; if (!agree) strength--;
-  strength = Math.max(1, Math.min(3, strength));
-  const bwhy = [];
-  if (kind === 'short') bwhy.push(tx('GEX gives the range, not the direction: it is down only if VIX confirms'));
-  if (clashes) bwhy.push(tx(kind === 'short' ? 'The volatility read is calm: this may be a false calm' : 'The volatility read is wide: fades are riskier'));
-  if (!agree) bwhy.push(tx('Hau and the classic levels disagree'));
+  // 3. Pivot and targets. The pivot is zero gamma when the day can reach it, else the level nearest price;
+  // the targets are the next three key levels on each side.
+  const real = levels.filter((l) => l.names[0] !== 'Edge');
+  const pv = (zero && Math.abs(zero.etf - spot) <= em ? zero : (real.length ? real : levels).slice().sort((a, b) => Math.abs(a.etf - spot) - Math.abs(b.etf - spot))[0]) || null;
+  // every price says why: what sits there, and what that kind of level does
+  const pin = (l) => ({ price: at(l), name: tvBriefName(l), why: tx(l.note) });
+  const pivot = pv ? pin(pv) : null;
+  if (pivot && pv !== zero) pivot.why += ` ${tx(zero ? 'Zero gamma is out of reach today, so the nearest key level is the pivot.' : 'It is the key level nearest price.')}`;
+  const up = pv ? levels.filter((l) => l.etf > pv.etf).reverse().slice(0, 3).map(pin) : [];
+  const down = pv ? levels.filter((l) => l.etf < pv.etf).slice(0, 3).map(pin) : [];
 
-  // 4. Plans, in the future's prices (the ETF's when there is no ratio).
-  // a stop sits at the next level beyond the entry when that is close; otherwise a third of the expected move past it
-  const stopBeyond = (entry, dir) => { const next = (dir > 0 ? above : below).find((l) => (dir > 0 ? l.etf > entry.etf : l.etf < entry.etf) && Math.abs(l.etf - entry.etf) > em * 0.1 && Math.abs(l.etf - entry.etf) <= em * 0.6); return next ? at(next) : px(entry.etf + dir * em * 0.3); };
-  const plan = (title, when, wrong, dir, entry, target, stop) => {
-    const e = at(entry), t = target, s = stop;
-    return { title: tx(title), when, wrong, dir, entry: e, target: t, stop: s, rr: t !== null && s !== null && e !== s ? Math.round((Math.abs(t - e) / Math.abs(s - e)) * 10) / 10 : null, model };
-  };
-  const plans = [];
-  const A = above[0], B = below[0], low = below[below.length - 1];
-  const call = (l) => fmt(at(l));
-  if (model === '01') {
-    const e = A || { etf: spot + em * 0.3, future: px(spot + em * 0.3) };
-    const eEtf = e.etf;
-    plans.push(plan('Sell the rally', bt('Price rallies into {a} and fails, with VIX still above its broken level.', { a: fmt(ratio ? e.future : eEtf) }), tx('VIX M1 closes back under the broken level.'), -1, e,
-      B ? at(B) : edgeLo, stopBeyond(e, 1)));
-    if (B) plans.push(plan('Follow the break', bt('Price breaks {a} and the retest fails.', { a: call(B) }), tx('Price closes back above the level.'), -1, B, below[1] ? at(below[1]) : edgeLo, stopBeyond(B, 1)));
-    if (o.totals.vex > 0 && low && low.etf < spot) {
-      // the lesson's target is zero gamma; when that is more than 1.5 expected moves away, the nearest level above price is the first target
-      const goal = zero && zero.etf - low.etf <= em * 1.5 ? zero : above[0] || zero;
-      if (goal) plans.push(plan('Buy the bounce', bt('Price holds {a}, IV falls fast and VIX breaks support: dealers buy back.', { a: call(low) }), tx('IV is not falling, or price loses the level.'), 1, low, at(goal), stopBeyond(low, -1)));
-    }
-  } else if (model === '03') {
-    const pinL = levels.find((l) => l.role === 'pin' || l.role === 'magnet');
-    if (A) plans.push(plan('Fade the top', bt('Price reaches {a} and stalls (call wall, value-area high or +2σ).', { a: call(A) }), tx('A close outside the range that holds on the retest.'), -1, A, pinL && pinL.etf < A.etf ? at(pinL) : at(B) ?? edgeLo, stopBeyond(A, 1)));
-    if (B) plans.push(plan('Fade the bottom', bt('Price reaches {a} and stalls (put wall, value-area low or -2σ).', { a: call(B) }), tx('A close outside the range that holds on the retest.'), 1, B, pinL && pinL.etf > B.etf ? at(pinL) : at(A) ?? edgeHi, stopBeyond(B, -1)));
-    const acc = levels.find((l) => l.role === 'accelerator');
-    if (acc) { const up = acc.etf > spot; plans.push(plan('Break out through the accelerator', bt('A close beyond {a}, the retest holds and big trades sit inside the body.', { a: call(acc) }), tx('Price closes back under the accelerator: the breakout failed.'), up ? 1 : -1, acc, up ? (above.find((l) => l.etf > acc.etf) ? at(above.find((l) => l.etf > acc.etf)) : edgeHi) : (below.find((l) => l.etf < acc.etf) ? at(below.find((l) => l.etf < acc.etf)) : edgeLo), stopBeyond(acc, up ? -1 : 1))); }
-  } else {
-    const mid = zero ? at(zero) : px(spot);
-    plans.push(plan('Back to VWAP from the low edge', bt('After the first hour, price stretches below {a} with absorption (1.5 to 2.5R).', { a: fmt(edgeLo) }), tx('The put wing of the 0DTE smile leads: it can be an expansion day.'), 1, { etf: spot - em, future: edgeLo }, mid, px(spot - em * 1.3)));
-    plans.push(plan('Back to VWAP from the high edge', bt('After the first hour, price stretches above {a} with absorption (1.5 to 2.5R).', { a: fmt(edgeHi) }), tx('The put wing of the 0DTE smile leads: it can be an expansion day.'), -1, { etf: spot + em, future: edgeHi }, mid, px(spot + em * 1.3)));
-    if (zero) plans.push(plan('Zero gamma breaks', bt('Price closes beyond {a} and the retest holds: switch to model 01 (below) or 03 (above).', { a: call(zero) }), tx('Price closes back through zero gamma.'), spot > zero.etf ? 1 : -1, zero, spot > zero.etf ? edgeHi : edgeLo, px(zero.etf + (spot > zero.etf ? -1 : 1) * em * 0.3)));
-  }
-
-  // 5. Combos from the decision tree that this book can answer.
-  const combos = [];
-  const t = o.term;
-  if (kind === 'short' && o.shape === 'inverted') combos.push({ when: tx('Short gamma and an inverted term'), then: tx('Moves can run. Follow the break and sell rallies into a level; if IV rises only a little the drop is mechanical: do not chase, wait at the put wall.') });
-  if (kind === 'short' && o.totals.vex > 0) combos.push({ when: tx('Short gamma and positive vanna'), then: tx('If price holds a level while IV falls fast, dealers buy back: a bounce toward zero gamma.') });
-  if (kind === 'long' && nkind !== 'wide' && above[0] && below[0]) combos.push({ when: tx('Long gamma between two walls with a calm term'), then: tx('A narrow session: fade the edges and keep targets short.') });
-  if (kind === 'long' && zero && (spot - zero.etf) / spot < 0.006 && o.shape !== 'inverted') combos.push({ when: tx('Price just reclaimed zero gamma and the term is not inverted'), then: tx('Buy the pullbacks and aim for the call wall.') });
-  if (t.length > 2 && t.slice(1, -1).some((e, i) => e.iv > t[i].iv * 1.1 && e.iv > t[i + 2].iv * 1.1)) combos.push({ when: tx('A bump on the term structure (an event)'), then: tx('Quiet before the storm: reduce size.') });
-  if (o.front && o.front.dte === 0 && o.charm && o.charm.minutes > 0) combos.push({ when: tx('Afternoon, price near a big 0DTE strike'), then: tx(kind === 'short' ? 'GEX is negative: a breakout is more likely than a pin.' : 'GEX is positive: expect a pin.') });
-  if (kind === 'zero') combos.push({ when: tx('Price on zero gamma'), then: tx('Undecided chop. Wait for the first hour, then trade back to VWAP or follow the break.') });
-
-  // 6. What the book cannot see: the checklist for the chart.
-  const chk = ['Do not trade 9:30 to 10:00. Wait for the first hour (IB 9:30 to 10:30).'];
-  const accL = levels.find((l) => l.role === 'accelerator');
-  if (model === '01') chk.push('VIX is up, NQ equals ES, and ES moves opposite VIX.', 'The QQQ 0DTE smile is green, with the put wing rising most.', accL ? bt('Price trades below the Hau accelerator ({a}): dealers chase down.', { a: fmt(at(accL)) }) : 'Price trades below the Hau accelerator: dealers chase down.', 'Wrong if: VIX M1 closes back under the broken level.');
-  else if (model === '03') chk.push('Map zero gamma, the Hau pin and the Hau accelerator on the chart.', 'To break out: a close outside the first-hour profile, the retest holds, big trades inside the body.', 'Switch model if zero gamma breaks.');
-  else chk.push('The open is inside the prior value area and the gap is under 70 NQ points.', 'Trade only outside the ±1σ of VWAP, ideally ±2σ, with absorption.', 'The put wing of the 0DTE smile is not leading.');
-  chk.push('Charm matters only after 14:00; ignore it in the last 15 to 30 minutes.');
-
-  // 7. The headline: one sentence for the whole book.
-  const lvl = (l) => fmt(at(l));
-  let headline;
-  if (model === '01') headline = nkind === 'narrow' ? bt('Short gamma but a calm read: breaks may not follow through. Wait for a clean break of {a}.', { a: B ? lvl(B) : fmt(edgeLo) })
-    : bt('Short gamma and a wide day: dealers chase moves. Follow breaks and sell rallies toward {a}. Expect about ±{b} points.', { a: B ? lvl(B) : fmt(edgeLo), b: emPts });
-  else if (model === '03') headline = nkind === 'wide' ? bt('Long gamma but a wide read: fades are riskier. Keep targets short around {a}.', { a: lvl(levels.find((l) => l.role === 'pin' || l.role === 'magnet') || zero || { etf: spot }) })
-    : bt('Long gamma and a narrow day: dealers cap the range. Fade the edges and aim for {a}.', { a: lvl(levels.find((l) => l.role === 'pin' || l.role === 'magnet') || zero || { etf: spot }) });
-  else headline = tx('Spot sits on zero gamma: undecided. Wait for the first hour, then trade back to VWAP or follow the break.');
+  // 4. The headline: the pivot, the first target each way, the size of the day.
+  const headline = [pv && bt('Pivot {a}.', { a: fmt(pivot.price) }), up.length && bt('Above it, target {a}.', { a: fmt(up[0].price) }),
+    down.length && bt('Below it, target {a}.', { a: fmt(down[0].price) }), bt('Expect about ±{a} points.', { a: emPts })].filter(Boolean).join(' ');
 
   return {
     unit, spot: ratio ? px(spot) : spot, emPts, em: { etf: em, low: edgeLo, high: edgeHi },
-    narrative: { kind: nkind, why: nw }, regime: { kind, why }, model,
-    bias: { side, lean, strength, why: bwhy }, keyLevels: levels, plans: plans.slice(0, 3), combos: combos.slice(0, 3), checklist: chk.slice(0, 6).map((c) => tx(c)), headline,
+    narrative: { kind: nkind, why: nw }, regime: { kind, why }, keyLevels: levels, pivot, up, down, headline,
   };
 }
 
-/** A key level's name on screen: its names in words ("Put wall · Magnet"); a level that is only the expected move's edge says so. */
+/** The name of a key level on screen: its names in words ("Put wall · Magnet"); a level that is only the edge of the expected move says so. */
 const tvBriefName = (l) => l.names.map((n) => tx(n === 'Edge' ? 'Expected move edge' : n)).join(' · ');
 
-/** The brief as the top of the day note: the headline, the bias and model, the key levels, the plans and the checklist. */
+/** The brief as the top of the day note: the headline, the kind of day, the pivot, the targets and the key levels. */
 function tvBriefMarkdown(brief) {
   if (!brief) return '';
   const u = brief.unit, f = (x) => (x === null || x === undefined ? '—' : x.toLocaleString('en-US', { maximumFractionDigits: 2 }));
-  const out = [`**${brief.headline}**`, '', `- **${tx('Model')}:** ${brief.model} · ${tx(brief.bias.side === 'follow' ? 'Follow' : brief.bias.side === 'fade' ? 'Fade' : 'Wait')} · ${tx('strength')} ${brief.bias.strength}/3 · ${tx(brief.narrative.kind === 'wide' ? 'Wide session' : brief.narrative.kind === 'narrow' ? 'Narrow session' : 'Mixed session')}`];
+  const out = [`**${brief.headline}**`, '',
+    `- **${tx(brief.regime.kind === 'short' ? 'Short gamma' : brief.regime.kind === 'long' ? 'Long gamma' : 'Zero gamma')}** · ${tx(brief.narrative.kind === 'wide' ? 'Wide session' : brief.narrative.kind === 'narrow' ? 'Narrow session' : 'Mixed session')}`];
+  for (const [label, list] of [['Pivot', brief.pivot ? [brief.pivot] : []], ['Targets above', brief.up], ['Targets below', brief.down]]) {
+    if (list.length) out.push('', `**${tx(label)}**`, ...list.map((x) => `- ${f(x.price)}: ${x.name}. ${x.why}`));
+  }
   if (brief.keyLevels.length) {
     out.push('', `| ${tx('Level')} | ${u} | ${tx('Role')} |`, '|---|--:|---|');
     for (const l of brief.keyLevels) out.push(`| ${tvBriefName(l)} | ${f(l.future ?? l.etf)} | ${tx(l.role)} |`);
   }
-  if (brief.plans.length) {
-    out.push('');
-    for (const p of brief.plans) out.push(`- **${p.title}:** ${p.when} → ${tx('Entry')} ${f(p.entry)} · ${tx('Target')} ${f(p.target)} · ${tx('Stop')} ${f(p.stop)}. ${p.wrong}`);
-  }
-  out.push('', ...brief.checklist.map((c) => `- [ ] ${c}`));
   return out.join('\n');
 }
