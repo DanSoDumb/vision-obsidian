@@ -2394,6 +2394,34 @@ lyricsFor(now) {
     return this.calendarJob;
   }
 
+  /** Market headlines { items, at }: the public feeds in NEWS_FEEDS, kept for a month in news.json beside the plugin
+   *  (so the week and month have something to count), and fetched again only after 15 minutes unless asked. */
+  async loadNews(force) {
+    const adapter = this.app.vault.adapter, path = `${this.manifest.dir}/news.json`;
+    if (!this.newsKept) {
+      let kept = null;
+      try { kept = JSON.parse(await adapter.read(path)); } catch (e) { /* first time */ }
+      this.newsKept = kept && Array.isArray(kept.items) ? kept : { items: [], at: 0 };
+    }
+    if (!force && Date.now() - this.newsKept.at < 15 * 60000) return this.newsKept;
+    const got = await Promise.all(NEWS_FEEDS.map(async ([source, url]) => {
+      try {
+        const res = await requestUrl({ url, headers: { 'User-Agent': 'Mozilla/5.0' }, throw: false });
+        return res && res.status === 200 ? readNewsFeed(res.text, source) : [];
+      } catch (e) {
+        return [];
+      }
+    }));
+    const fresh = got.flat();
+    if (!fresh.length) {
+      if (this.newsKept.items.length) return this.newsKept;
+      throw new Error(tx('Could not reach the news feeds.'));
+    }
+    this.newsKept = { items: mergeNews(this.newsKept.items, fresh), at: Date.now() };
+    try { await adapter.write(path, JSON.stringify(this.newsKept)); } catch (e) { /* shown anyway */ }
+    return this.newsKept;
+  }
+
   /** The lobby's calendar card: the week's events from today on, by day, in this computer's time, with the impact
    *  and currency to show (kept in the settings). Today's past events are dimmed. */
   renderCalendarCard(parent) {
@@ -3401,7 +3429,7 @@ lyricsFor(now) {
     if (s.lastAccount === from) s.lastAccount = to;
     await this.saveData(s);
     // every open screen showing the old name follows it (else it would show no trades under "All accounts")
-    for (const type of [VIEW_TYPE, JOURNAL_VIEW_TYPE, GYM_VIEW_TYPE, LOBBY_VIEW_TYPE, LOGIC_VIEW_TYPE, TROPHY_VIEW_TYPE, ACCOUNTS_VIEW_TYPE, LESSONS_VIEW_TYPE, SIDEBAR_VIEW_TYPE, GLANCE_VIEW_TYPE]) {
+    for (const type of [VIEW_TYPE, JOURNAL_VIEW_TYPE, GYM_VIEW_TYPE, LOBBY_VIEW_TYPE, LOGIC_VIEW_TYPE, TROPHY_VIEW_TYPE, ACCOUNTS_VIEW_TYPE, LESSONS_VIEW_TYPE, SIDEBAR_VIEW_TYPE, GLANCE_VIEW_TYPE, TV_VIEW_TYPE]) {
       for (const leaf of this.app.workspace.getLeavesOfType(type)) if (leaf.view && leaf.view.accountScope === `account:${from}`) leaf.view.accountScope = `account:${to}`;
     }
     this.refreshViews();
@@ -3799,7 +3827,7 @@ lyricsFor(now) {
 
   refreshViews() {
     if (typeof refreshVisionHud === 'function') refreshVisionHud(this);
-    for (const type of [VIEW_TYPE, JOURNAL_VIEW_TYPE, GYM_VIEW_TYPE, LOBBY_VIEW_TYPE, LOGIC_VIEW_TYPE, TROPHY_VIEW_TYPE, ACCOUNTS_VIEW_TYPE, LESSONS_VIEW_TYPE, SIDEBAR_VIEW_TYPE, GLANCE_VIEW_TYPE]) {
+    for (const type of [VIEW_TYPE, JOURNAL_VIEW_TYPE, GYM_VIEW_TYPE, LOBBY_VIEW_TYPE, LOGIC_VIEW_TYPE, TROPHY_VIEW_TYPE, ACCOUNTS_VIEW_TYPE, LESSONS_VIEW_TYPE, SIDEBAR_VIEW_TYPE, GLANCE_VIEW_TYPE, TV_VIEW_TYPE]) {
       for (const leaf of this.app.workspace.getLeavesOfType(type)) {
         const view = leaf.view;
         if (view && view.render) softRender(view); // a settings change redraws in place, without the entrance
@@ -4578,7 +4606,20 @@ lyricsFor(now) {
     if (deep) parsed.levels = [...parsed.levels, ...deep.extra].sort((a, b) => b.k - a.k);
     const data = tvPlanData({ sent_at: opt ? parsed.sent : json.generated_at }, parsed, await this.tvRatio(parsed));
     if (deep) deep.open = await this.loadTvOpen(ticker, parsed.date, parsed.time);
+    if (deep && deep.drift) deep.drift.price = await this.tvDriftPrice(ticker, deep.drift.call, data.ratio);
     return { ...data, book: parsed.book, date: parsed.date, time: parsed.time, net: parsed.net, em: parsed.em, iv: parsed.iv, opt: deep };
+  }
+  /** The future's 1-minute closes over the drift rows' hours (Yahoo), for the line above them; [] when it will not come. */
+  async tvDriftPrice(ticker, rows, ratio) {
+    const yahoo = (TV_FUTURES[ticker] || [])[1];
+    if (!yahoo || !ratio) return [];
+    try {
+      const url = `${YAHOO_CHART}${encodeURIComponent(yahoo)}?period1=${rows[0][0]}&period2=${rows[rows.length - 1][0] + 60}&interval=1m&includePrePost=true`;
+      const res = await requestUrl({ url, headers: { 'User-Agent': 'Mozilla/5.0' }, throw: false });
+      return res.status === 200 ? parseYahooChart(res.json).map((x) => [x.ms / 1000, x.price]) : [];
+    } catch (e) {
+      return [];
+    }
   }
   /** The volatility five minutes into the session, the baseline for "since the open"; kept for the day once it is in. */
   async loadTvOpen(ticker, date, time) {

@@ -34,6 +34,10 @@ Vision keeps all trade notes, reviews, accounts, and plugin settings offline ins
   - If you configure TradingView credentials/API settings, Vision communicates with your configured endpoint (`https://tv.api.tradingview.com` or your saved endpoint) using your API key.
 - **Economic calendar (optional):**
   - **ForexFactory** (`https://nfs.faireconomy.media/ff_calendar_thisweek.json`) is fetched at most once per day when the calendar view/sidebar widget is used.
+- **TrueVision › News (only when you open the News tab):**
+  - The Forex Factory calendar above, and public headline feeds from **Bloomberg** (`https://feeds.bloomberg.com`), **CNBC** (`https://www.cnbc.com`), **MarketWatch** (`https://feeds.content.dowjones.io`), **BBC** (`https://feeds.bbci.co.uk`), the **Federal Reserve** (`https://www.federalreserve.gov`) and **Reuters** headlines through **Google News** (`https://news.google.com`). Nothing from your journal is sent.
+- **TrueVision (optional):**
+  - If you enter a TrueVision server and key in **Settings**, the TrueVision screen and the day's plan request market data from that server, sending your key.
 - **Media, cover art & lyrics in Study / Music / Backgrounds (optional):**
   - **YouTube** (`https://www.youtube.com/oembed`, `https://i.ytimg.com`), **SoundCloud** (`https://soundcloud.com/oembed`), and **TikTok** (`https://www.tiktok.com/oembed`) public oEmbed/thumbnail endpoints when you paste a video or track link.
   - **Radio Browser** (`https://de1.api.radio-browser.info`) when browsing study radio stations.

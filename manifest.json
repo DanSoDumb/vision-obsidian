@@ -1,7 +1,7 @@
 {
   "id": "vision-journal",
   "name": "Vision Journal",
-  "version": "1.1.0",
+  "version": "1.1.1",
   "minAppVersion": "1.4.0",
   "description": "A quiet trade journal in glass. Log every trade as a Markdown note, review it with guided questions, and read your edge at a glance: P&L, win rate and the habits behind them.",
   "author": "daniel",

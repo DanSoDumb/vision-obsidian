@@ -69,8 +69,9 @@ function tvPriceMap(parent, brief) {
     items.forEach((it, i) => {
       const y = Y(it.px), yl = ly[i], g = svgEl(svg, 'g', { class: `vk-tvb-lv${it.spot ? ' is-spot' : ''}${it.role === 'pivot' ? ' is-pivot' : ''}` });
       svgEl(g, 'title').textContent = it.spot ? `${tx('Spot')} ${tvPx(it.px)}` : `${it.name} · ${tvPx(it.px)} · ${tx(it.role)}. ${it.note || ''}`;
-      if (it.spot) svgEl(g, 'line', { x1: 0, x2: W, y1: y, y2: y, class: 'vk-tvb-spotline' });
-      else if (it.role === 'pivot') svgEl(g, 'line', { x1: AX, x2: W, y1: y, y2: y, class: 'vk-tvb-pivot' });
+      const end = ly.some((v) => Math.abs(v - y) < 10) ? X0 - 6 : W; // never strike through a label
+      if (it.spot) svgEl(g, 'line', { x1: 0, x2: end, y1: y, y2: y, class: 'vk-tvb-spotline' });
+      else if (it.role === 'pivot') svgEl(g, 'line', { x1: AX, x2: end, y1: y, y2: y, class: 'vk-tvb-pivot' });
       if (Math.abs(yl - y) > 1) svgEl(g, 'polyline', { points: `${AX},${y} ${AX + 8},${y} ${X0 - 6},${yl}`, class: 'vk-tvb-lead' });
       svgEl(g, 'circle', { cx: AX, cy: y, r: it.spot ? 6 : 3.5 + Math.min(3, it.strength) * 0.9, class: 'vk-tvb-dot' });
       tvText(g, X0, yl + 4, tvPx(it.px), 'vk-tvb-px');

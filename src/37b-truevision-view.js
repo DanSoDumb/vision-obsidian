@@ -13,6 +13,7 @@ class TrueVisionView extends ItemView {
     this.section = 'brief'; // Option API books: which part of the book is shown
     this.expScope = 'all'; this.expMetric = 'gex';
     this.replay = { date: '', step: 15, data: null, i: 0, days: null, err: '' };
+    this.news = { window: 'day', sector: '', shown: 40, items: null, at: 0 };
   }
   getViewType() { return TV_VIEW_TYPE; }
   getDisplayText() { return 'TrueVision'; }
@@ -27,6 +28,7 @@ class TrueVisionView extends ItemView {
   ready() { return !!(this.plugin.settings.tvUrl && this.plugin.settings.tvKey); }
   async load() {
     const t = this.ticker;
+    if (t === 'news') return this.loadNews(true);
     if (this.loading || !this.ready()) return;
     this.loading = t;
     this.paintRefresh(); // only the button says "Loading…": the page is not drawn again for it
@@ -45,11 +47,12 @@ class TrueVisionView extends ItemView {
   paintRefresh() {
     const b = this.refreshBtn;
     if (!b) return;
-    const text = tx(this.loading ? 'Loading…' : 'Refresh');
+    const busy = this.ticker === 'news' ? this.news.loading : !!this.loading;
+    const text = tx(busy ? 'Loading…' : 'Refresh');
     const label = b.querySelector ? b.querySelector('.vk-btn-label') : null;
     if (label && label.textContent !== text) label.setText(text);
     if (b.getAttribute && b.getAttribute('aria-label') !== text) b.setAttribute('aria-label', text);
-    b.disabled = !!this.loading;
+    b.disabled = busy;
   }
 
   render() {
@@ -65,20 +68,89 @@ class TrueVisionView extends ItemView {
       root.addClass('tvj-tv-page'); // no heading of its own: the top wordmark reads "true VISION" here (styles.css)
       lqPageHead(root, '', new Date().toLocaleDateString(LANG === 'vi' ? 'vi-VN' : 'en-GB', { weekday: 'long', day: 'numeric', month: 'long' }));
     }
-    if (!this.ready()) {
-      root.createDiv({ cls: 'tvj-card tvj-empty' }).createEl('p', { cls: 'tvj-muted', text: 'Add the TrueVision server and key in Settings.' });
-      return;
-    }
     const bar = root.createDiv({ cls: 'vk-tabbar' });
-    vkTabs(bar, Object.keys(TV_FUTURES).map((t) => [t, t]), this.ticker, (t) => {
+    vkTabs(bar, [...Object.keys(TV_FUTURES).map((t) => [t, t]), ['news', tx('News')]], this.ticker, (t) => {
       this.ticker = t;
       this.render();
-      if (!this.books[t]) this.load();
+      if (t === 'news') this.loadNews();
+      else if (!this.books[t]) this.load();
     });
     this.bar = bar;
     this.refreshBtn = vkButton(bar, tx(this.loading ? 'Loading…' : 'Refresh'), () => this.load(), { kind: 'secondary', icon: 'refresh-cw' });
-    this.refreshBtn.disabled = !!this.loading;
+    this.paintRefresh();
     this.renderBody();
+  }
+
+  /** Headlines: the kept ones at once, fetched again when older than 15 minutes (or on Refresh). */
+  async loadNews(force) {
+    if (this.news.loading) return; // its own flag: a book still loading does not hold the headlines back
+    this.news.loading = true;
+    this.paintRefresh();
+    try {
+      const got = await this.plugin.loadNews(!!force);
+      Object.assign(this.news, got);
+      delete this.errors.news;
+    } catch (e) {
+      this.errors.news = e.message;
+    }
+    this.news.loading = false;
+    this.paintRefresh();
+    if (this.contentEl.isConnected && this.ticker === 'news' && this.bar && this.bar.isConnected) softRender(this, () => this.renderBody());
+  }
+
+  /** The News screen: the lean by window, the calendar, the sectors and the headlines. */
+  newsBody(root) {
+    const st = this.news, box = root.createDiv({ cls: 'vk-news' });
+    if (this.errors.news) box.createEl('p', { cls: 'tvj-muted', text: this.errors.news });
+    if (!st.items) { box.createEl('p', { cls: 'tvj-muted', text: tx('Getting the headlines…') }); this.plugin.renderCalendarCard(box); return; }
+    const book = newsBook(st.items, st.window);
+    const redraw = () => softRender(this, () => this.renderBody());
+    const word = { long: 'Lean long', short: 'Lean short', balanced: 'Balanced', none: 'Too few' };
+    const lean = vkCard(box, { label: tx('Headline lean') });
+    const spans = [['day', '24 hours'], ['week', '7 days'], ['month', '30 days']];
+    const tiles = lean.createDiv({ cls: 'vk-news-leans' });
+    for (const [key, label] of spans) {
+      const l = book.leans[key];
+      const b = vkToggle(tiles, '', st.window === key, () => { st.window = key; st.shown = 40; redraw(); }, { cls: `vk-news-lean is-${l.side}` });
+      b.createSpan({ cls: 'vk-news-span', text: tx(label) });
+      b.createSpan({ cls: 'vk-news-side', text: tx(word[l.side]) });
+      this.newsBar(b, l);
+      b.createSpan({ cls: 'vk-news-count', text: tx(`${l.up} up · ${l.down} down · ${l.total} headlines`) });
+    }
+    lean.createDiv({ cls: 'vk-note', text: tx('Counted from words in headlines, heavier for high impact. It is not a forecast and has not been tested against price.') });
+    this.plugin.renderCalendarCard(box);
+    const sec = vkCard(box, { label: tx('By sector') });
+    for (const s of book.sectors) {
+      const row = vkToggle(sec, '', st.sector === s.name, () => { st.sector = st.sector === s.name ? '' : s.name; st.shown = 40; redraw(); }, { cls: `vk-news-sector is-${s.side}` });
+      row.createSpan({ cls: 'vk-news-name', text: tx(s.name) });
+      this.newsBar(row, s);
+      row.createSpan({ cls: 'vk-news-count', text: `${tx(word[s.side])} · ${s.total}` });
+    }
+    const list = st.sector ? book.list.filter((n) => n.sectors.includes(st.sector)) : book.list;
+    const feed = vkCard(box, { label: st.sector ? `${tx('Headlines')} · ${tx(st.sector)}` : tx('Headlines') });
+    const ago = (at) => { const m = Math.max(0, Math.round((Date.now() - at) / 60000)); return m < 60 ? `${m}m` : m < 1440 ? `${Math.round(m / 60)}h` : `${Math.round(m / 1440)}d`; };
+    for (const n of list.slice(0, st.shown)) {
+      const row = feed.createDiv({ cls: 'vk-news-item' });
+      row.createSpan({ cls: `vk-news-dir is-${n.dir > 0 ? 'up' : n.dir < 0 ? 'down' : 'flat'}`, text: n.dir > 0 ? '▲' : n.dir < 0 ? '▼' : '·', attr: { 'aria-label': tx(n.dir > 0 ? 'Up' : n.dir < 0 ? 'Down' : 'No direction') } });
+      const main = row.createDiv({ cls: 'vk-news-main' });
+      main.createEl('a', { cls: 'vk-news-title', text: n.title, href: n.link, attr: { target: '_blank', rel: 'noopener' } });
+      const meta = main.createDiv({ cls: 'vk-news-meta' });
+      meta.createSpan({ text: `${n.source} · ${ago(n.at)}` });
+      vkChip(meta, tx(n.impact), n.impact === 'High' ? 'accent' : '');
+      for (const s of n.sectors) vkChip(meta, tx(s), '');
+      if (n.words.length) meta.createSpan({ cls: 'vk-news-words', text: n.words.map(([w, sign]) => `${sign > 0 ? '+' : '−'} ${w}`).join(', ') });
+    }
+    if (!list.length) feed.createEl('p', { cls: 'tvj-muted', text: tx('No headlines here yet.') });
+    if (list.length > st.shown) vkButton(feed, tx('Show more'), () => { st.shown += 40; redraw(); }, { kind: 'secondary' });
+    box.createDiv({ cls: 'vk-note', text: tx(`Bloomberg, CNBC, MarketWatch, BBC, the Federal Reserve, Reuters and others through Google News. Fetched ${new Date(st.at).toTimeString().slice(0, 5)}.`) });
+  }
+
+  /** A lean as a bar from the middle: left is short, right is long. */
+  newsBar(parent, l) {
+    const bar = parent.createSpan({ cls: 'vk-news-bar' });
+    const fill = bar.createSpan({ cls: 'vk-news-fill' });
+    const v = l.score || 0;
+    fill.style.transform = `scaleX(${v})`; // from the middle: a short one mirrors to the left
   }
 
   /** Everything under the tab bar (the book's tiles and level tables), appended after the bar. */
@@ -86,6 +158,11 @@ class TrueVisionView extends ItemView {
     const root = this.contentEl, bar = this.bar;
     if (!bar) return;
     while (bar.nextSibling) root.removeChild(bar.nextSibling);
+    if (this.ticker === 'news') return this.newsBody(root);
+    if (!this.ready()) {
+      root.createDiv({ cls: 'tvj-card tvj-empty' }).createEl('p', { cls: 'tvj-muted', text: 'Add the TrueVision server and key in Settings.' });
+      return;
+    }
     const b = this.books[this.ticker], err = this.errors[this.ticker];
     if (err) root.createEl('p', { cls: 'tvj-muted', text: err });
     if (!b) return;
@@ -241,6 +318,70 @@ class TrueVisionView extends ItemView {
     tvPriceMap(map, br);
     if (br.em && br.em.low != null) map.createDiv({ cls: 'vk-note', text: bt('Shaded: the expected move, ±{a} points (about 1σ).', { a: br.emPts }) });
 
+    if (d.drift) this.driftCard(root, b, d.drift);
+  }
+
+  /** Net drift as TrueVision draws it: the future's price over the call and put premium added up since the session began. */
+  driftCard(root, b, dr) {
+    const card = vkCard(root, { label: tx('Net drift'), cls: 'vk-tvo-chart' });
+    const hm = (s) => new Date(s * 1000).toLocaleTimeString('en-GB', { timeZone: 'America/New_York', hour: '2-digit', minute: '2-digit' });
+    const money = (v) => `${v < 0 ? '−' : ''}$${Math.abs(v)}M`;
+    const last = (s) => s[s.length - 1][1], call = last(dr.call), put = last(dr.put);
+    card.createDiv({ cls: 'vk-note', text: bt('Calls {a} · puts {b} · calls less puts {c} · {d} New York', { a: money(call), b: money(put), c: money(Math.round((call - put) * 10) / 10), d: hm(dr.call[dr.call.length - 1][0]) }) });
+    const domain = [dr.call[0][0], dr.call[dr.call.length - 1][0]]; // both panels on the same hours
+    if (dr.price && dr.price.length > 1) this.lineChart(card, [{ name: b.future || b.ticker, cls: 'is-atm', pts: dr.price }], { domain, x: hm, y: (v) => Math.round(v).toLocaleString('en-US') });
+    this.lineChart(card, [{ name: tx('Net call premium'), cls: 'is-call', pts: dr.call }, { name: tx('Net put premium'), cls: 'is-put', pts: dr.put }], { domain, x: hm, y: money });
+    card.createDiv({ cls: 'vk-note', text: tx('Premium bought less premium sold at market, added up through the session. Lines pulling apart show a stronger lean; price going the other way is a warning, not a signal.') });
+  }
+
+  /** The smiles of every expiry as one surface: strike across, expiry going back, IV up. Drag to turn it. */
+  surfaceCard(root, b, grid, c) {
+    const card = vkCard(root, { label: tx('Volatility surface'), cls: 'vk-tvo-chart vk-tvb-surf' });
+    const canvas = card.createEl('canvas', { attr: { role: 'img', tabindex: '0', 'aria-label': tx('Volatility surface') } });
+    const all = grid.rows.flatMap((r) => r.iv).filter((v) => v !== null).sort((a, z) => a - z);
+    // the same day's far wings run many times higher than the rest: heights stop at the 97th percentile
+    const lo = all[0], hi = all[Math.floor((all.length - 1) * 0.97)] || lo + 1;
+    const nk = grid.strikes.length, ne = grid.rows.length;
+    let turn = this.surfTurn === undefined ? -0.6 : this.surfTurn, from = null;
+    const draw = () => {
+      const W = canvas.clientWidth, H = canvas.clientHeight, dpr = window.devicePixelRatio || 1;
+      if (!W || !H) return;
+      canvas.width = W * dpr; canvas.height = H * dpr;
+      const g = canvas.getContext('2d');
+      g.scale(dpr, dpr);
+      const ink = getComputedStyle(canvas).color, cos = Math.cos(turn), sin = Math.sin(turn), size = Math.min(W / 2.9, H / 1.7);
+      // x: strike, z: expiry (nearest in front), y: IV, each about -1..1; turned about the upright axis, seen from above
+      const at = (x, z, y) => {
+        const u = x * cos - z * sin, v = x * sin + z * cos;
+        return { x: W / 2 + u * size, y: H * 0.56 + v * size * 0.42 - y * size * 0.95, depth: v };
+      };
+      const pt = (i, j) => (grid.rows[j].iv[i] === null ? null
+        : at((i / (nk - 1)) * 2 - 1, 1 - (j / (ne - 1)) * 2, (Math.min(grid.rows[j].iv[i], hi) - lo) / (hi - lo || 1) - 0.35));
+      const quads = [];
+      for (let j = 0; j + 1 < ne; j++) for (let i = 0; i + 1 < nk; i++) {
+        const q = [pt(i, j), pt(i + 1, j), pt(i + 1, j + 1), pt(i, j + 1)];
+        if (q.every(Boolean)) quads.push({ q, depth: q.reduce((s, p) => s + p.depth, 0), h: (Math.min(grid.rows[j].iv[i], hi) - lo) / (hi - lo || 1) });
+      }
+      const back = card.closest('.vk-card') || card, bg = getComputedStyle(back).getPropertyValue('--tvj-bg').trim() || '#000';
+      for (const { q, h } of quads.sort((m, n) => m.depth - n.depth)) {
+        g.beginPath(); q.forEach((p, i) => (i ? g.lineTo(p.x, p.y) : g.moveTo(p.x, p.y))); g.closePath();
+        g.globalAlpha = 1; g.fillStyle = bg; g.fill();
+        g.globalAlpha = 0.06 + 0.5 * h; g.fillStyle = ink; g.fill();
+        g.globalAlpha = 0.35; g.strokeStyle = ink; g.lineWidth = 0.6; g.stroke();
+      }
+      g.globalAlpha = 0.75; g.fillStyle = ink; g.font = '11px "Geist Mono", monospace'; g.textAlign = 'center';
+      const label = (text, x, z) => { const p = at(x, z, -0.55); g.fillText(text, Math.max(28, Math.min(W - 28, p.x)), Math.max(12, Math.min(H - 4, p.y))); };
+      label(c.price(grid.strikes[0]), -1, 1.15); label(c.price(grid.strikes[nk - 1]), 1, 1.15);
+      label(`${grid.rows[0].dte}${tx('d')}`, 1.18, 1); label(`${grid.rows[ne - 1].dte}${tx('d')}`, 1.18, -1);
+    };
+    const set = (v) => { turn = Math.max(-1.4, Math.min(1.4, v)); this.surfTurn = turn; draw(); };
+    canvas.addEventListener('pointerdown', (e) => { from = { x: e.clientX, turn }; canvas.setPointerCapture(e.pointerId); });
+    canvas.addEventListener('pointermove', (e) => { if (from) set(from.turn + (e.clientX - from.x) / 180); });
+    canvas.addEventListener('pointerup', () => { from = null; });
+    canvas.addEventListener('pointercancel', () => { from = null; });
+    canvas.addEventListener('keydown', (e) => { const step = { ArrowLeft: -0.15, ArrowRight: 0.15 }[e.key]; if (step) { e.preventDefault(); set(turn + step); } });
+    new ResizeObserver(draw).observe(canvas);
+    card.createDiv({ cls: 'vk-note', text: bt('Strike across, days to expiry going back, IV upward ({a}% to {b}%; higher wings are cut). Drag to turn.', { a: Math.round(lo), b: Math.round(hi) }) });
   }
 
   /** IV rank on a track (with the percentile as a tick), the term's shape and skew, and constant-maturity IV as five dots. */
@@ -364,7 +505,8 @@ class TrueVisionView extends ItemView {
 
   /** IV by horizon, IV rank, the term structure (ATM bold, 25Δ thin, a dot per expiry) and the smile; the term table sits under Numbers. */
   optVolatility(root, b, c) {
-    const d = b.opt;
+    const d = b.opt, grid = tvSurfaceGrid(d.vol, d.vol && d.vol.spot);
+    if (grid) this.surfaceCard(root, b, grid, c);
     if (d.ivRank || d.cm.length > 1) this.volStrip(vkCard(root, { label: tx('IV by horizon'), cls: 'vk-tvb-volcard' }), d);
     if (d.term.length) {
       const card = vkCard(root, { label: tx('Term structure'), chip: d.shape ? { text: tx(d.shape), tone: d.shape === 'inverted' ? 'lose' : '' } : undefined, cls: 'vk-tvo-chart' });
@@ -395,7 +537,7 @@ class TrueVisionView extends ItemView {
     if (all.length < 2) return;
     const H = 220, L = 44, R = 12, T = 10, B = 26;
     const xs = all.map((p) => p[0]), ys = all.map((p) => p[1]);
-    const x0 = Math.min(...xs), x1 = Math.max(...xs), yPad = (Math.max(...ys) - Math.min(...ys)) * 0.08 || 1;
+    const [x0, x1] = fmt.domain || [Math.min(...xs), Math.max(...xs)], yPad = (Math.max(...ys) - Math.min(...ys)) * 0.08 || 1;
     const y0 = Math.min(...ys) - yPad, y1 = Math.max(...ys) + yPad;
     tvChart(parent, H, series.map((s) => s.name).join(', '), (svg, W) => {
       const X = (v) => L + ((v - x0) / (x1 - x0 || 1)) * (W - L - R), Y = (v) => T + (1 - (v - y0) / (y1 - y0 || 1)) * (H - T - B);

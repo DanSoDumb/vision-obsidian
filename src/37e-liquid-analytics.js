@@ -25,7 +25,13 @@ function lqAnScrollTo(view, key) {
   const hit = (view.anSections || []).find(([k]) => k === key);
   if (!hit) return;
   if (key === 'overview') view.contentEl.scrollTo({ top: 0, behavior: 'smooth' });
-  else hit[1].scrollIntoView({ behavior: 'smooth', block: 'start' });
+  else {
+    // a jump needs real heights, so every section is drawn while the page travels
+    const all = view.anSections.map(([, sec]) => sec);
+    for (const sec of all) sec.style.contentVisibility = 'visible';
+    hit[1].scrollIntoView({ behavior: 'smooth', block: 'start' });
+    window.setTimeout(() => { for (const sec of all) sec.style.contentVisibility = ''; }, 1500);
+  }
 }
 
 /** The whole Analytics page, one long scroll: the pills (sticky), then Overview, then a section for each of the others. */
@@ -53,6 +59,9 @@ function lqAnPage(view, root, base) {
       sec.createEl('h2', { cls: 'tvj-lq-an-bigtitle', text: tx(title) });
     }
     view.anSections.push([key, sec]);
+    // off-screen sections are not laid out or painted (styles.css); a redraw reuses the last height so the scroll does not move
+    const tall = view.anHeights && view.anHeights[key];
+    if (tall) sec.style.containIntrinsicSize = `auto ${tall}px`;
     draw(sec, ctx);
     const fixed = title ? 2 : 0;
     view.anRedraws.set(key, () => { while (sec.children.length > fixed) sec.lastElementChild.remove(); draw(sec, ctx); });
@@ -61,7 +70,14 @@ function lqAnPage(view, root, base) {
   const mark = () => {
     const edge = root.getBoundingClientRect().top + (parseFloat(root.style.getPropertyValue('--tvj-an-scroll')) || 130);
     let on = 'overview';
-    for (const [key, sec] of view.anSections) if (sec.getBoundingClientRect().top <= edge) on = key;
+    view.anHeights = view.anHeights || {};
+    for (const [key, sec] of view.anSections) {
+      const box = sec.getBoundingClientRect();
+      const pad = window.getComputedStyle(sec);
+      const inner = Math.round(box.height - parseFloat(pad.paddingTop) - parseFloat(pad.paddingBottom));
+      if (inner > 0) view.anHeights[key] = inner;
+      if (box.top <= edge) on = key;
+    }
     if (view.anLock) { if (on === view.anLock) view.anLock = null; else on = view.anLock; } // a clicked pill stays lit while the page scrolls to it
     vkTabsSet(seg, on);
   };

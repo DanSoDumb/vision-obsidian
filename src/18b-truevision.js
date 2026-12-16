@@ -250,6 +250,35 @@ function tvVolPoint(snap) {
   return { ts: String(surf.ts || ''), spot: tvNum((s.summary || {}).spot), expiries, smile };
 }
 
+/** The ATAS answer's net drift rows: { call, put: [[epoch seconds, $M since the session began]] } (the first two
+ *  columns, checked against TrueVision's own Net Drift chart; the third is unnamed and left alone). */
+function tvDrift(atas) {
+  const rows = ((atas && atas.drift && atas.drift.rows) || []).filter((r) => Array.isArray(r) && r.slice(0, 3).length === 3 && r.slice(0, 3).every((x) => Number.isFinite(x)));
+  if (rows.length < 2) return null;
+  return { call: rows.map((r) => [r[0], tvM(r[1])]), put: rows.map((r) => [r[0], tvM(r[2])]) };
+}
+
+/** A volatility point's smiles on one strike grid around spot, for the 3D surface: { strikes, rows: [{ expiry, dte,
+ *  iv: [% or null outside that expiry's own strikes] }] }; null with fewer than two expiries to join. */
+function tvSurfaceGrid(vol, spot, span = 0.06, n = 33) {
+  const at = spot || (vol && vol.spot);
+  if (!vol || !at) return null;
+  const strikes = Array.from({ length: n }, (_, i) => at * (1 - span + (2 * span * i) / (n - 1)));
+  const rows = [];
+  for (const e of vol.expiries) {
+    const pts = (vol.smile[e.expiry] || []).filter(([, v]) => v !== null);
+    const iv = strikes.map((k) => {
+      const j = pts.findIndex(([x]) => x >= k);
+      if (j < 0 || (j === 0 && pts[0][0] > k)) return null;
+      if (j === 0) return pts[0][1];
+      const [x0, y0] = pts[j - 1], [x1, y1] = pts[j];
+      return y0 + ((y1 - y0) * (k - x0)) / (x1 - x0 || 1);
+    });
+    if (iv.filter((v) => v !== null).length >= 4) rows.push({ expiry: e.expiry, dte: e.dte, iv });
+  }
+  return rows.length < 2 ? null : { strikes, rows };
+}
+
 /** Everything in the Option API's snapshot (and ATAS answer, when there is one) besides the levels themselves. */
 function tvOptDeep(snap, atas) {
   const s = snap || {}, l = s.levels || {}, a = atas && atas.ok !== false ? atas : null;
@@ -285,7 +314,7 @@ function tvOptDeep(snap, atas) {
     ivRank: ivr.iv_rank === undefined ? null : { rank: tvNum(ivr.iv_rank), pct: tvNum(ivr.iv_percentile), iv30: tvPct(ivr.iv30), days: tvNum(ivr.history_days) },
     exposure: { '0dte': tvSnapExposure(s), all: tvAtasExposure(a) },
     hau, smile, extra,
-    vol: tvVolPoint(s),
+    vol: tvVolPoint(s), drift: tvDrift(a),
     meta: { source: String((s.meta || {}).source || ''), age: tvNum((s.meta || {}).age_sec) },
   };
 }

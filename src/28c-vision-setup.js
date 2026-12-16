@@ -4,7 +4,101 @@
 // Vision has. It is written fresh in Vision's own look: a tinted full-bleed canvas, huge thin type, hairline fields, mono labels.
 // Progress is kept in settings.setupStep; settings.setupDone is 'done' or 'skipped'. Nothing is required.
 
-const SETUP_STEPS = ['hello', 'obsidian', 'orient', 'account', 'session', 'rules', 'import', 'look'];
+const SETUP_STEPS = ['hello', 'obsidian', 'orient', 'screens', 'account', 'session', 'rules', 'day', 'import', 'review', 'numbers', 'data', 'look'];
+
+/** The teaching text, [English name, Vietnamese name, English explanation, Vietnamese explanation] per row. A step named here
+ *  shows its rows; `title` and `lead` head the steps that only teach. */
+const SETUP_GUIDE = {
+  screens: {
+    title: ['What each', 'screen does', 'Mỗi màn hình', 'làm gì'],
+    lead: ['Their names run along the top of Vision. Calendar is also listed in the left panel.', 'Tên các màn hình nằm ở trên cùng của Vision. Calendar cũng có trong bảng bên trái.'],
+    rows: [
+      ['Dashboard', 'Dashboard', 'Home: how you are doing now, your latest trades and what is left to set up.', 'Trang chính: bạn đang thế nào, các lệnh mới nhất và việc còn phải thiết lập.'],
+      ['Journal', 'Journal', 'Every trade, day by day. Filter it, open a trade, review it.', 'Mọi lệnh, theo từng ngày. Lọc, mở lệnh, review lệnh.'],
+      ['Analytics and Calendar', 'Analytics và Calendar', 'Where your money comes from and where it leaks: by setup, mistake, time and day.', 'Tiền đến từ đâu và rò ở đâu: theo setup, lỗi, giờ và ngày.'],
+      ['Accounts', 'Accounts', 'Balances, prop firm limits and how close you are to each one.', 'Số dư, giới hạn của quỹ và bạn còn cách mỗi giới hạn bao xa.'],
+      ['Strategy', 'Strategy', 'Your logic tree: the conditions that lead to a trade.', 'Cây logic của bạn: các điều kiện dẫn tới một lệnh.'],
+      ['Study', 'Study', 'Your courses and lessons, with study time and music.', 'Khóa học và bài học, kèm thời gian học và nhạc.'],
+      ['TrueVision', 'TrueVision', 'Option levels and a short brief for the day. It needs your own TrueVision key and goes online.', 'Mức option và bản tóm tắt ngắn cho ngày. Cần key TrueVision của bạn và có kết nối mạng.'],
+    ],
+  },
+  account: {
+    rows: [
+      ['Balance and size', 'Số dư và quy mô', 'The starting balance is what your results and drawdown are measured from.', 'Số dư ban đầu là mốc để tính kết quả và drawdown.'],
+      ['Prop firm limits', 'Giới hạn của quỹ', 'Daily loss, maximum drawdown and profit target. Check them against your firm: rules change.', 'Lỗ tối đa trong ngày, drawdown tối đa và mục tiêu lời. Đối chiếu với quỹ của bạn: luật có thể đổi.'],
+      ['Demo accounts', 'Tài khoản demo', 'Mark practice and backtest accounts as demo, so they stay apart from live money.', 'Đánh dấu tài khoản tập và backtest là demo để tách khỏi tiền thật.'],
+    ],
+  },
+  session: {
+    rows: [
+      ['Session window', 'Khung phiên', 'The right panel shows Prepare before it, Live during it and Ended after it.', 'Bảng bên phải hiện Chuẩn bị trước phiên, Đang giao dịch trong phiên và Đã xong sau phiên.'],
+      ['Most trades a day', 'Số lệnh tối đa', 'Your own cap. The Trade Gate tells you to stop when you reach it.', 'Giới hạn của riêng bạn. Cổng vào lệnh bảo dừng khi bạn chạm mức này.'],
+      ['Mistake stop', 'Dừng vì lỗi', 'Tap each mistake as it happens. At this count Vision tells you to stop. 0 turns it off.', 'Bấm mỗi lỗi ngay khi mắc. Đủ số này Vision bảo bạn dừng. 0 là tắt.'],
+    ],
+  },
+  rules: {
+    rows: [
+      ['Setups', 'Setup', 'The patterns you are allowed to trade. Keep the list short, so each one gets enough trades to judge.', 'Các mẫu bạn được phép vào lệnh. Giữ danh sách ngắn để mỗi mẫu có đủ lệnh mà đánh giá.'],
+      ['Mistakes', 'Lỗi', 'The habits that cost you, named plainly: chased, moved stop, oversized.', 'Thói quen làm bạn mất tiền, gọi thẳng tên: đuổi giá, dời stop, vào quá lớn.'],
+    ],
+  },
+  day: {
+    title: ['A trading', 'day', 'Một ngày', 'giao dịch'],
+    lead: ['The same order every day. The Session panel on the right follows it with you.', 'Cùng một thứ tự mỗi ngày. Bảng Session bên phải đi cùng bạn.'],
+    rows: [
+      ['Before the open', 'Trước giờ mở cửa', 'Tick your checklist and check the economic calendar.', 'Tick checklist và xem lịch kinh tế.'],
+      ['Before each entry', 'Trước mỗi lệnh', 'Run the Trade Gate: a few yes or no questions that end in go, wait or stop.', 'Chạy Cổng vào lệnh: vài câu có hoặc không, kết thúc bằng vào, chờ hoặc dừng.'],
+      ['After a mistake', 'Sau một lỗi', 'Tap it in the panel while it is fresh.', 'Bấm vào lỗi đó trong bảng khi còn nhớ rõ.'],
+      ['After the close', 'Sau phiên', 'Review each trade, then write the day review.', 'Review từng lệnh, rồi viết review ngày.'],
+      ['End of the week', 'Cuối tuần', 'Read the week: what repeated, and the one thing to change.', 'Đọc lại cả tuần: điều gì lặp lại, và một việc cần đổi.'],
+    ],
+  },
+  import: {
+    rows: [
+      ['Export from your platform', 'Xuất từ nền tảng', 'Pick the platform in the import window: it shows where that export is found.', 'Chọn nền tảng trong cửa sổ nhập: ở đó chỉ chỗ lấy tệp xuất.'],
+      ['Check the preview', 'Xem trước', 'Check the account, the times and the P&L against your platform before you confirm.', 'Đối chiếu tài khoản, giờ và P&L với nền tảng trước khi xác nhận.'],
+      ['Scaling in or out', 'Vào hoặc thoát từng phần', 'The command Combine trades joins partial fills into one trade.', 'Lệnh Gộp lệnh nối các phần khớp thành một lệnh.'],
+    ],
+  },
+  review: {
+    title: ['Review every', 'trade', 'Review từng', 'lệnh'],
+    lead: ['Logging says what happened. The review says why, and it is what your statistics learn from.', 'Ghi lệnh cho biết chuyện gì xảy ra. Review cho biết vì sao, và thống kê học từ đó.'],
+    rows: [
+      ['Guided questions', 'Câu hỏi dẫn dắt', 'One at a time, about two minutes. They change with a win or a loss.', 'Từng câu một, khoảng hai phút. Câu hỏi khác nhau khi thắng hay thua.'],
+      ['Setups, mistakes and rules', 'Setup, lỗi và luật', 'Tag the trade, then tick the rules of that setup you kept.', 'Gắn thẻ cho lệnh, rồi tick các luật của setup mà bạn đã giữ.'],
+      ['Review queue', 'Hàng chờ review', 'Trades still waiting are listed there, so none is forgotten.', 'Lệnh chưa review nằm ở đó, không lệnh nào bị quên.'],
+      ['Honest beats complete', 'Thật hơn đủ', 'A short true answer is worth more than a long polite one.', 'Một câu trả lời ngắn mà thật hơn một câu dài cho đẹp.'],
+    ],
+  },
+  numbers: {
+    title: ['Reading your', 'numbers', 'Đọc các', 'con số'],
+    lead: ['Judge them over many trades, never over one day.', 'Đánh giá trên nhiều lệnh, đừng trên một ngày.'],
+    rows: [
+      ['Net P&L', 'P&L ròng', 'What you made or lost after fees.', 'Tiền lời hoặc lỗ sau phí.'],
+      ['R multiple', 'R', 'The result counted in units of what you risked. It needs a stop on the trade.', 'Kết quả tính theo số lần mức rủi ro. Lệnh cần có stop.'],
+      ['Win rate', 'Tỷ lệ thắng', 'How often you win. It means little without the size of wins and losses.', 'Bạn thắng bao nhiêu phần. Ít ý nghĩa nếu không xét độ lớn lời và lỗ.'],
+      ['Expectancy', 'Kỳ vọng', 'The average result of one trade. Above zero, the habit pays.', 'Kết quả trung bình một lệnh. Trên 0 là cách đánh đang có lời.'],
+      ['Profit factor', 'Profit factor', 'Money won divided by money lost. Below 1 you are losing.', 'Tiền thắng chia tiền thua. Dưới 1 là đang lỗ.'],
+      ['Drawdown', 'Drawdown', 'The fall from your highest balance. Prop firms close accounts on it.', 'Mức giảm từ số dư cao nhất. Quỹ đóng tài khoản theo con số này.'],
+    ],
+  },
+  data: {
+    title: ['Your data and your', 'limits', 'Dữ liệu và', 'giới hạn'],
+    lead: ['Know where your journal is, and set a brake before you need it.', 'Biết nhật ký nằm ở đâu, và đặt phanh trước khi cần.'],
+    rows: [
+      ['Plain notes', 'Ghi chú thường', 'Trades and reviews are Markdown files in your vault. Back up the vault and you have them all.', 'Lệnh và review là tệp Markdown trong vault. Sao lưu vault là giữ được tất cả.'],
+      ['What goes online', 'Gì có kết nối mạng', 'Only optional features, such as charts, the calendar, music and TrueVision.', 'Chỉ các tính năng tùy chọn, như biểu đồ, lịch kinh tế, nhạc và TrueVision.'],
+      ['Sharing', 'Chia sẻ', 'Share cards make pictures; Share for review packs trades for a mentor. Hide P&L keeps money off screen.', 'Thẻ chia sẻ tạo hình; Chia sẻ để review đóng gói lệnh cho mentor. Ẩn P&L để không hiện tiền.'],
+      ['Circuit breaker', 'Ngắt mạch', 'A forced 5 minute break after too many losses in a row or too much lost today. Off until you turn it on.', 'Buộc nghỉ 5 phút khi thua liên tiếp quá nhiều hoặc lỗ trong ngày quá mức. Tắt cho tới khi bạn bật.'],
+    ],
+  },
+  look: {
+    rows: [
+      ['Jump or do', 'Nhảy tới hoặc làm', 'Open Obsidian\'s command list (Cmd or Ctrl + P) and type Vision: every screen and action is there.', 'Mở danh sách lệnh của Obsidian (Cmd hoặc Ctrl + P) và gõ Vision: mọi màn hình và thao tác đều ở đó.'],
+      ['Panels at the edges', 'Bảng ở mép', 'On a computer, move the pointer to the left or right edge to bring the panels out.', 'Trên máy tính, đưa chuột tới mép trái hoặc phải để hiện các bảng.'],
+    ],
+  },
+};
 
 class VisionSetup {
   /** `at`: a step name to open on (from the Getting Started list on Home). */
@@ -55,7 +149,7 @@ class VisionSetup {
   }
   /** Going on from a step counts as having done it (a step that keeps its default, like the session window, writes nothing else). */
   passed(name) { const s = this.plugin.settings; s.setupSeen = { ...(s.setupSeen || {}), [name]: true }; }
-  go(n) { if (n > this.step) this.passed(this.list()[this.step]); this.step = Math.max(0, Math.min(this.list().length - 1, n)); this.plugin.settings.setupStep = this.step; this.plugin.settings.setupAt = this.list()[this.step] || ''; this.save(); this.render(); }
+  go(n) { if (n > this.step) this.passed(this.list()[this.step]); this.step = Math.max(0, Math.min(this.list().length - 1, n)); this.plugin.settings.setupStep = this.step; this.plugin.settings.setupAt = this.list()[this.step] || ''; this.save(); this.render(); this.root && (this.root.scrollTop = 0); }
   render() {
     const root = this.root, s = this.plugin.settings, plugin = this.plugin, vi = LANG === 'vi';
     const say = (en, v) => (vi ? v : en);
@@ -92,9 +186,21 @@ class VisionSetup {
     const btn = (parent, en, v, run, cta) => { const b = parent.createEl('button', { cls: `tvj-setup-btn${cta ? ' is-cta' : ''}`, text: say(en, v), attr: { type: 'button' } }); b.addEventListener('click', run); return b; };
     const lines = (text) => String(text).split('\n').map((x) => x.trim()).filter(Boolean);
 
+    const guide = SETUP_GUIDE[name];
+    const rows = () => {
+      const list = body.createDiv({ cls: 'tvj-setup-list' });
+      guide.rows.forEach(([en, v, den, dv], i) => {
+        const li = list.createDiv({ cls: 'tvj-setup-row is-tall' });
+        li.createSpan({ cls: 'tvj-setup-mono', text: String(i + 1).padStart(2, '0') });
+        const t = li.createDiv({ cls: 'tvj-setup-rowtext' });
+        t.createDiv({ text: say(en, v) });
+        t.createDiv({ cls: 'tvj-setup-note', text: say(den, dv) });
+      });
+    };
+
     if (name === 'hello') {
       title('A quiet place to', 'review', 'Một nơi yên tĩnh để', 'review');
-      lead(`${['', '', '', 'Three', 'Four', 'Five', 'Six', 'Seven', 'Eight'][steps.length]} short steps set up your journal. Every one can be skipped, and you can come back from Settings at any time.`, `${['', '', '', 'Ba', 'Bốn', 'Năm', 'Sáu', 'Bảy', 'Tám'][steps.length]} bước ngắn để thiết lập nhật ký. Bước nào cũng bỏ qua được, và bạn có thể quay lại từ Cài đặt bất cứ lúc nào.`);
+      lead(`${steps.length} short steps set up your journal and show how each part works. Every one can be skipped, and you can come back from Settings at any time.`, `${steps.length} bước ngắn để thiết lập nhật ký và hiểu từng phần. Bước nào cũng bỏ qua được, và bạn có thể quay lại từ Cài đặt bất cứ lúc nào.`);
       const f1 = field(say('Your name', 'Tên của bạn'));
       input(f1, s.profileName && s.profileName !== 'Trader' ? s.profileName : '', 'Trader', async (v) => { s.profileName = v.trim() || 'Trader'; await this.save(); });
       const f2 = field(say('Language', 'Ngôn ngữ'));
@@ -121,7 +227,7 @@ class VisionSetup {
         ['Vision lives inside Obsidian', 'Vision nằm trong Obsidian', 'No need to learn Obsidian first: this is a Vision screen.', 'Không cần học Obsidian trước: đây là màn hình của Vision.'],
         ['The left panel is how you move around', 'Bảng bên trái để di chuyển', 'Every screen, your reviews and a search are listed there.', 'Mọi màn hình, các review và ô tìm kiếm đều ở đó.'],
         ['Screens open as tabs', 'Màn hình mở thành tab', 'Switch between them at the top, like this one.', 'Chuyển giữa chúng ở trên cùng, như màn hình này.'],
-        ['Your journal stays in your vault', 'Nhật ký nằm trong vault của bạn', 'Trades and reviews are plain notes. Nothing leaves your computer.', 'Lệnh và review là ghi chú thường. Không có gì rời khỏi máy.'],
+        ['Your journal stays in your vault', 'Nhật ký nằm trong vault của bạn', 'Trades and reviews are plain notes on your computer.', 'Lệnh và review là ghi chú thường trên máy bạn.'],
       ];
       items.forEach(([en, v, den, dv], i) => {
         const li = list.createDiv({ cls: 'tvj-setup-row is-tall' });
@@ -138,6 +244,10 @@ class VisionSetup {
         if (left && left.getBoundingClientRect) root.style.left = `${Math.round(left.getBoundingClientRect().right)}px`;
         show.setText(say('It is on the left. This screen stays open.', 'Nó ở bên trái. Màn hình này vẫn mở.'));
       }, true);
+    } else if (guide && guide.title) {
+      title(...guide.title);
+      lead(...guide.lead);
+      rows();
     } else if (name === 'account') {
       title('Which account do you', 'trade', 'Bạn giao dịch trên tài khoản', 'nào');
       lead('Accounts hold trades, balances and a prop firm\'s rules. Add the one you trade now; the firm and plan fill in its limits. One account at a time is enough.', 'Tài khoản chứa lệnh, số dư và luật của quỹ. Thêm tài khoản bạn đang giao dịch; quỹ và gói sẽ điền sẵn các giới hạn. Một tài khoản là đủ.');
@@ -212,6 +322,7 @@ class VisionSetup {
       btn(row, 'Theme and colours', 'Giao diện và màu sắc', () => plugin.openStyle());
       btn(row, 'Open the right panel', 'Mở bảng bên phải', () => plugin.openTodayPanel());
     }
+    if (guide && !guide.title) rows(); // the steps that set something up explain it underneath
     const nav = body.createDiv({ cls: 'tvj-setup-nav' });
     if (this.step > 0) btn(nav, 'Back', 'Quay lại', () => this.go(this.step - 1));
     if (this.step < steps.length - 1) btn(nav, 'Next', 'Tiếp', () => this.go(this.step + 1), true);
