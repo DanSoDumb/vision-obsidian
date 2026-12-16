@@ -727,23 +727,50 @@ class TrueVisionView extends ItemView {
   /** Vision: the levels as a ladder, high to low, one rung per price, with the spot line between above and below. */
   ladder(parent, b, levels) {
     const rungs = tvLadder(levels, b), at = tvLadderSpotIndex(rungs), onFuture = !!b.ratio;
-    const box = parent.createDiv({ cls: 'vk-tv-ladder' });
     const signed = (n, d) => `${n > 0 ? '+' : n < 0 ? '−' : ''}${Math.abs(n).toFixed(d)}`;
+    const shown = (r) => (onFuture && r.future !== null ? r.future.toFixed(2) : String(r.etf));
+    const spotPrice = b.spot ? (onFuture ? futTick(b.future, b.spot * b.ratio).toFixed(2) : String(b.spot)) : '';
+    if (b.spot) {
+      // where price sits: the next level each way, with spot between them
+      const near = parent.createDiv({ cls: 'vk-tv-near' });
+      const cell = (label, r, cls) => {
+        const el = near.createDiv({ cls: `vk-tv-cell ${cls}` });
+        vkLabel(el, tx(label));
+        el.createDiv({ cls: 'vk-tv-cellpx', text: r ? shown(r) : '—' });
+        if (r) el.createDiv({ cls: 'vk-note', text: `${r.names.map((n) => n.name).join(' · ')} · ${signed(r.pts, onFuture ? 0 : 2)}` });
+      };
+      cell('Next below', rungs.find((r) => r.nearest === 'down'), 'is-below');
+      const mid = near.createDiv({ cls: 'vk-tv-cell is-spot' });
+      vkLabel(mid, tx('Spot'));
+      mid.createDiv({ cls: 'vk-tv-cellpx', text: spotPrice });
+      if (b.em) {
+        const at1 = (x) => (onFuture ? futTick(b.future, x * b.ratio).toFixed(2) : String(Math.round(x * 100) / 100));
+        mid.createDiv({ cls: 'vk-note', text: `${tx('Expected move')} ${at1(b.spot - b.em)} – ${at1(b.spot + b.em)}` });
+      }
+      cell('Next above', rungs.find((r) => r.nearest === 'up'), 'is-above');
+    }
+    const box = parent.createDiv({ cls: 'vk-tv-ladder' });
     const spotLine = () => {
       if (!b.spot) return;
       const line = box.createDiv({ cls: 'vk-tv-spot' });
       line.createSpan({ cls: 'vk-tv-spot-label', text: tx('Spot') });
-      line.createSpan({ cls: 'vk-tv-spot-price', text: onFuture ? futTick(b.future, b.spot * b.ratio).toFixed(2) : String(b.spot) });
+      line.createSpan({ cls: 'vk-tv-spot-price', text: spotPrice });
     };
+    const said = new Set(); // a sentence already on a rung above is not said twice
     rungs.forEach((r, i) => {
       if (i === at) spotLine();
-      const row = box.createDiv({ cls: `vk-tv-rung is-${r.kind}${r.nearest ? ' is-near' : ''}${r.inEm ? ' is-em' : ''}` });
+      // out of today's reach: kept, but quiet and without its note
+      const far = !!(b.spot && b.em) && !r.inEm && !r.nearest && Math.abs(r.etf - b.spot) > 2 * b.em;
+      const row = box.createDiv({ cls: `vk-tv-rung is-${r.kind}${r.nearest ? ' is-near' : ''}${r.inEm ? ' is-em' : ''}${far ? ' is-far' : ''}` });
       row.createSpan({ cls: 'vk-tv-dot', attr: { role: 'img', 'aria-label': `${tx('Strength')}: ${r.strength}`, style: `--s:${Math.min(4, r.strength)}` } });
       const price = row.createDiv({ cls: 'vk-tv-price' });
       price.createSpan({ cls: 'vk-tv-big', text: onFuture && r.future !== null ? r.future.toFixed(2) : String(r.etf) });
       if (onFuture) price.createSpan({ cls: 'vk-tv-etf', text: `${b.ticker} ${r.etf}` });
       const names = row.createDiv({ cls: 'vk-tv-names' });
       for (const n of r.names) names.createSpan({ cls: `vk-tv-chip is-${n.kind}`, text: n.name });
+      const note = far ? '' : tvRungNote(r.names);
+      if (note && !said.has(note)) names.createDiv({ cls: 'vk-note vk-tv-why', text: tx(note) });
+      said.add(note);
       const dist = row.createDiv({ cls: `vk-tv-dist is-${r.side}` });
       if (r.pts !== null) {
         dist.createSpan({ cls: 'vk-tv-pts', text: signed(r.pts, onFuture ? 0 : 2) });
@@ -751,6 +778,6 @@ class TrueVisionView extends ItemView {
       }
     });
     if (at === rungs.length) spotLine();
-    if (b.em && b.spot) parent.createDiv({ cls: 'vk-tv-key', text: `${tx('Bright edge: inside the expected move')} ±${onFuture ? (b.em * b.ratio).toFixed(0) : b.em}` });
+    if (b.em && b.spot) parent.createDiv({ cls: 'vk-tv-key', text: `${tx('Bright edge: inside the expected move')} ±${onFuture ? (b.em * b.ratio).toFixed(0) : b.em} · ${tx('A level is a place to watch, not a hard stop.')}` });
   }
 }

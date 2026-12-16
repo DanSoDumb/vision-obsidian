@@ -413,6 +413,25 @@ function tvOptNoteMarkdown(deep, data) {
 
 // ---------- the levels as a price ladder ----------
 
+/** What a price means, in one line: the first of its names that has something to say, the walls and flips first. */
+const TV_RUNG_NOTES = [
+  [['Call wall'], 'Most call gamma: the usual ceiling. Once price is above it, watch it as support.'],
+  [['Put wall'], 'Most put gamma: the usual floor. A clean break can speed the fall.'],
+  [['Zero gamma', 'Flip', 'Hau flip'], 'Above it dealers tend to damp moves, below it they add to them.'],
+  [['Magnet'], 'The front expiry pulls here: price can drift back to it into the close.'],
+  [['Gamma call'], 'A large call gamma strike: likely to slow a rise.'],
+  [['Gamma put'], 'A large put gamma strike: a place to watch for a reaction on the way down.'],
+  [['Long gamma'], 'Dealer hedging damps moves around here.'],
+  [['Short gamma'], 'Dealer hedging adds to moves around here.'],
+  [['Max pain', 'Front max pain'], 'Where the most options expire worthless. A weak pull, mostly near expiry.'],
+  [['OI call', 'OI put', 'OI total'], 'Most open contracts. A marker, not a wall by itself.'],
+];
+function tvRungNote(names) {
+  const has = new Set((names || []).map((n) => n.name));
+  const hit = TV_RUNG_NOTES.find(([keys]) => keys.some((k) => has.has(k)));
+  return hit ? hit[1] : '';
+}
+
 /** Levels -> rungs, high to low: levels at one price share a rung. `book` = { spot, ratio, em } (spot and em on the ETF).
  *  Each rung: { etf, future, names: [{ name, kind }], kind, strength, pts, pct, side, inEm, nearest: 'up'|'down'|'' }. */
 function tvLadder(levels, book = {}) {

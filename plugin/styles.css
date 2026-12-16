@@ -4366,7 +4366,18 @@ body[data-tvj-look="liquid"] .vk-tv-spot::after { content: ""; order: 1; flex: 1
 body[data-tvj-look="liquid"] .vk-tv-spot-label { font-family: var(--vk-mono); font-size: 10.5px; letter-spacing: 0.18em; text-transform: uppercase; color: var(--tvj-accent); }
 body[data-tvj-look="liquid"] .vk-tv-spot-price { order: 2; padding: 3px 12px; border-radius: 999px; background: var(--tvj-text); color: var(--tvj-bg); font-size: 13px; font-weight: 600; font-variant-numeric: tabular-nums; }
 body[data-tvj-look="liquid"] .vk-tv-key { margin-top: 10px; font-size: 11px; color: var(--text-faint); }
+body[data-tvj-look="liquid"] .vk-tv-near { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; margin: 12px 0 20px; }
+body[data-tvj-look="liquid"] .vk-tv-cell { display: flex; flex-direction: column; gap: 6px; padding: 14px 16px; border-radius: 16px; border: 1px solid var(--vk-hair); min-width: 0; }
+body[data-tvj-look="liquid"] .vk-tv-cell.is-spot { background: color-mix(in srgb, var(--tvj-text) 8%, transparent); }
+body[data-tvj-look="liquid"] .vk-tv-cellpx { font-size: clamp(20px, 3cqw, 32px); font-weight: 500; letter-spacing: -0.02em; line-height: 1.1; font-variant-numeric: tabular-nums; }
+body[data-tvj-look="liquid"] .vk-tv-cell .vk-note { font-size: 12px; }
+body[data-tvj-look="liquid"] .vk-tv-why { flex: 0 0 100%; font-size: 12px; }
+body[data-tvj-look="liquid"] .vk-tv-rung.is-far { min-height: 40px; }
+body[data-tvj-look="liquid"] .vk-tv-rung.is-far > * { opacity: 0.55; }
+body[data-tvj-look="liquid"] .vk-tv-rung.is-far .vk-tv-big { font-size: 15px; }
+body[data-tvj-look="liquid"] .vk-tv-rung.is-near .vk-tv-big { font-size: 24px; font-weight: 500; }
 @container tvj (max-width: 560px) {
+  body[data-tvj-look="liquid"] .vk-tv-near { grid-template-columns: minmax(0, 1fr); }
   body[data-tvj-look="liquid"] .vk-tv-rung { grid-template-columns: 22px minmax(0, 1fr) 92px; }
   body[data-tvj-look="liquid"] .vk-tv-names { grid-column: 2 / -1; grid-row: 2; padding-top: 6px; }
 }
@@ -8848,6 +8859,8 @@ body.tvj-motion-still .tvj-flow-target, body[data-tvj-look='liquid'] .tvj-flow-t
   /* spread across the whole screen, the outer words by its edges: as wide as the leaf, not the page's column */
   body[data-tvj-look='liquid'] .workspace-leaf-content:has(> .tvj-dashboard) { container-type: inline-size; }
   body[data-tvj-look='liquid'] .tvj-dashboard { --tvj-leaf-w: 100cqw; }
+  /* a long page's scrollbar must not move the centred nav: the same room is kept on both sides, scrolled or not */
+  body[data-tvj-look='liquid'] .tvj-dashboard { scrollbar-gutter: stable both-edges; }
   body[data-tvj-look='liquid'] .tvj-dashboard > .tvj-head > .tvj-nav { box-sizing: border-box; width: var(--tvj-leaf-w); margin-left: calc(50% - var(--tvj-leaf-w) / 2); padding: 0 16px; }
   body[data-tvj-look='liquid'] .tvj-nav .tvj-liquid-mark { padding: 0; background: none; color: #fff; }
   body[data-tvj-look='liquid'] .tvj-nav .tvj-liquid-mark-accent { color: #fff; }
