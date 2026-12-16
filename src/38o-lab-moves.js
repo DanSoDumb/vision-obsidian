@@ -27,6 +27,13 @@ function labCurtainFrom(tab, pane) {
   return `inset(${clamp(box.top - pane.top, h)}px ${clamp(pane.right - box.right, w)}px ${clamp(pane.bottom - box.bottom, h)}px ${clamp(box.left - pane.left, w)}px)`;
 }
 
+/** TrueVision keeps its own casing in the pop-up, where every other name is in capitals. */
+const labCurtainCase = (name) => (/^[\s()]*true[\s()]*vision$/i.test(name) ? 'trueVISION' : name);
+function labCurtainSay(word, name) {
+  word.textContent = labCurtainCase(name);
+  word.classList.toggle('is-tv', word.textContent === 'trueVISION');
+}
+
 /** The name the pop-up shows: the pressed tab's (top bar or phone dock), already in the user's language; '' with no tab. */
 const labCurtainName = (tab) => (tab ? (tab.getAttribute('aria-label') || tab.textContent || '') : '').replace(/\s*▾\s*$/, '').trim();
 
@@ -70,11 +77,14 @@ async function labCurtainRun(update, kind) {
   const from = labCurtainFrom(tab ? tab.getBoundingClientRect() : null, pane);
   const el = document.body.createDiv({ cls: 'tvj-lab-curtain', attr: { 'aria-hidden': 'true' } });
   el.style.clipPath = from; // fixed at inset 0 (CSS), so the name sits in the middle of the window
-  const word = el.createDiv({ cls: 'tvj-lab-curtain-name', text: labCurtainName(tab) || (TVJ_GOING && Date.now() - TVJ_GOING.at < 800 ? TVJ_GOING.name : '') });
+  const word = el.createDiv({ cls: 'tvj-lab-curtain-name' });
+  labCurtainSay(word, labCurtainName(tab) || (TVJ_GOING && Date.now() - TVJ_GOING.at < 800 ? TVJ_GOING.name : ''));
   let t0 = performance.now();
   labCurtainOn = el;
+  // glass is not re-blurred behind the curtain: tiles rising over a live backdrop-filter dropped frames
+  if (document.body.classList) document.body.classList.add('tvj-curtain-on');
   let gone = false;
-  const remove = () => { if (gone) return; gone = true; el.remove(); if (labCurtainOn === el) labCurtainOn = null; };
+  const remove = () => { if (gone) return; gone = true; el.remove(); if (labCurtainOn === el) { labCurtainOn = null; if (document.body.classList) document.body.classList.remove('tvj-curtain-on'); } };
   const failsafe = window.setTimeout(remove, 1100 + 3000);
   let result, failed = null;
   try {
@@ -85,7 +95,7 @@ async function labCurtainRun(update, kind) {
     drawn.catch(() => {});
     try { result = await Promise.race([drawn, labWait(1500)]); } catch (e) { failed = e; }
     const landed = labCurtainLanded(document); // nothing pressed, or a newer press: the screen says its own name
-    if (landed && landed !== word.textContent) { word.textContent = landed; t0 = performance.now() - 250; }
+    if (landed && labCurtainCase(landed) !== word.textContent) { labCurtainSay(word, landed); t0 = performance.now() - 250; }
     const left = 700 - (performance.now() - t0);
     if (left > 0) await labWait(left); // the name stays readable a moment
     // the name stays on the curtain as it retracts, so no frame of the move is a blank panel

@@ -4258,6 +4258,7 @@ body[data-tvj-look='liquid'] .tvj-lq-journal .tvj-lq-pagetitle:is(*, #_),
 body[data-tvj-look='liquid'] .tvj-lq-home .tvj-vh-hud .tvj-lq-pagetitle:is(*, #_) { font-weight: var(--vk-head-weight); letter-spacing: var(--vk-head-track); text-transform: uppercase; line-height: 0.96; padding-top: 0.08em; word-spacing: 0.06em; }
 body[data-tvj-look='liquid'] .tvj-lq-an-bigtitle:is(*, #_) { font-weight: var(--vk-head-weight); letter-spacing: var(--vk-head-track); line-height: 0.96; padding-top: 0.06em; }
 .tvj-lab-curtain-name:is(*, #_) { font-weight: var(--vk-head-weight, 800); letter-spacing: var(--vk-head-track, -0.035em); text-transform: uppercase; word-spacing: 0.06em; padding-top: 0.24em; } /* the box hides overflow at line-height 1: Vietnamese marks over capitals (Ả, Ề, Ể) need room above, and the wider word space keeps Đ's bar off the G before it */
+.tvj-lab-curtain-name.is-tv:is(*, #_) { text-transform: none; }
 #tvj-intro .tvj-intro-word:is(*, #_) { font-weight: var(--vk-head-weight, 800); letter-spacing: var(--vk-head-track, -0.035em); }
 .tvj-wrapped-head:is(*, #_) { font-family: var(--tvj-display); font-size: clamp(22px, 3.6vw, 44px); font-weight: var(--vk-head-weight, 800); letter-spacing: -0.03em; text-transform: uppercase; line-height: 1.18; } /* room for Vietnamese marks above and below capitals (Ạ, Ủ) */
 /* lab audit: a highlighted row follows its box's curve (inner radius = outer radius less the gap) */
@@ -8788,7 +8789,8 @@ body[data-tvj-look='liquid']:not(.tvj-wallpaper):not(.tvj-wallvideo):not(.tvj-me
 body[data-tvj-look='liquid']:is(.tvj-wallpaper, .tvj-wallvideo, .tvj-metal) .tvj-dashboard.tvj-lq-journal { background-color: transparent; }
 
 /* One scroll flow: major blocks arrive as they enter view, while each screen keeps its own native scroll. */
-body[data-tvj-look='liquid'] .tvj-flow-target {
+/* the transition belongs to arriving only: hiding a section below the screen is instant, not an animated blur */
+body[data-tvj-look='liquid'] .tvj-flow-target.tvj-flow-in {
   transition: opacity 0.58s var(--tvj-inout, cubic-bezier(.48, 0, .11, 1)), transform 0.72s var(--tvj-inout, cubic-bezier(.48, 0, .11, 1)), filter 0.58s var(--tvj-inout, cubic-bezier(.48, 0, .11, 1));
   transition-delay: var(--tvj-flow-delay, 0ms);
 }
@@ -10972,3 +10974,6 @@ body[data-tvj-look="liquid"] .vk-tvb-surfexp > div > .vk-note { grid-column: 1 /
 .tvj-lq-an-section { content-visibility: auto; contain-intrinsic-size: auto 1600px; overflow-clip-margin: 64px; }
 .tvj-lq-an-section :is(.tvj-lq-home-tile, .tvj-lq-home-card) { animation-name: lq-an-in; animation-duration: 0.3s; animation-delay: calc(var(--i, 0) * 25ms); }
 @keyframes lq-an-in { from { opacity: 0; } to { opacity: 1; } }
+
+/* a screen change: no live glass while the curtain covers the page (38o sets the class) */
+body[data-tvj-look='liquid'].tvj-curtain-on .tvj-dashboard * { -webkit-backdrop-filter: none !important; backdrop-filter: none !important; }

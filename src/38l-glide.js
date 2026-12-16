@@ -87,10 +87,13 @@ function labFlow(view, root) {
       const index = order++;
       if (observed.has(el) || !el.isConnected) continue;
       observed.add(el);
+      const box = el.getBoundingClientRect(), page = root.getBoundingClientRect(), onScreen = box.bottom > page.top && box.top < page.bottom;
+      // under the curtain, what is already on screen is simply there: the curtain is its entrance, and fading
+      // blurred tiles in behind it dropped frames (most on Analytics)
+      if (onScreen && labCurtainOn) continue;
       el.style.setProperty('--tvj-flow-delay', `${(index % 4) * 28}ms`);
       el.classList.add('tvj-flow-target', kind);
-      const box = el.getBoundingClientRect(), page = root.getBoundingClientRect();
-      if (box.bottom > page.top && box.top < page.bottom) el.classList.add('tvj-flow-in');
+      if (onScreen) el.classList.add('tvj-flow-in');
       else io.observe(el);
     }
   };

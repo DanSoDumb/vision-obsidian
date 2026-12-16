@@ -647,6 +647,9 @@ class TrueVisionView extends ItemView {
     ui.slider.value = String(rp.i);
     ui.when.setText(`${data.date} ${f.minute} ET · ${tx('Spot')} ${c.price(f.spot)}`);
     const box = ui.frame;
+    // keep the frame's height while it is rebuilt: an emptied frame shortens the page and the scroll jumps to the top
+    box.style.minHeight = `${box.offsetHeight}px`;
+    window.requestAnimationFrame(() => window.requestAnimationFrame(() => { box.style.minHeight = ''; }));
     box.empty();
     this.replayTimeline(box, data, ui);
     const card = vkCard(box, { label: `${tx('Dealer force')} · 0DTE`, cls: 'vk-tvb-forcecard' });
