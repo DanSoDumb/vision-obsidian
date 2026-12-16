@@ -337,7 +337,9 @@ class TrueVisionView extends ItemView {
   /** The smiles of every expiry as one surface: strike across, expiry going back, IV up. Drag to turn it. */
   surfaceCard(root, b, grid, c) {
     const card = vkCard(root, { label: tx('Volatility surface'), cls: 'vk-tvo-chart vk-tvb-surf' });
-    const canvas = card.createEl('canvas', { attr: { role: 'img', tabindex: '0', 'aria-label': tx('Volatility surface') } });
+    const split = card.createDiv({ cls: 'vk-tvb-surfsplit' });
+    const canvas = split.createDiv().createEl('canvas', { attr: { role: 'img', tabindex: '0', 'aria-label': tx('Volatility surface') } });
+    this.surfaceRead(split, b, c);
     const all = grid.rows.flatMap((r) => r.iv).filter((v) => v !== null).sort((a, z) => a - z);
     // the same day's far wings run many times higher than the rest: heights stop at the 97th percentile
     const lo = all[0], hi = all[Math.floor((all.length - 1) * 0.97)] || lo + 1;
@@ -382,6 +384,34 @@ class TrueVisionView extends ItemView {
     canvas.addEventListener('keydown', (e) => { const step = { ArrowLeft: -0.15, ArrowRight: 0.15 }[e.key]; if (step) { e.preventDefault(); set(turn + step); } });
     new ResizeObserver(draw).observe(canvas);
     card.createDiv({ cls: 'vk-note', text: bt('Strike across, days to expiry going back, IV upward ({a}% to {b}%; higher wings are cut). Drag to turn.', { a: Math.round(lo), b: Math.round(hi) }) });
+  }
+
+  /** Beside the surface: what it is pricing, in three sentences, then the move and range by expiry. */
+  surfaceRead(parent, b, c) {
+    const d = b.opt, r = tvSurfaceRead(d.term, d.vol && d.vol.spot);
+    if (!r) return;
+    const side = parent.createDiv({ cls: 'vk-tvb-surfread' });
+    const part = (label, text) => { const el = side.createDiv(); vkLabel(el, tx(label)); el.createDiv({ text }); };
+    part('Expect', r.day.pts === null ? bt('About ±{p}% in a day.', { p: r.day.pct }) : bt('About ±{n} points ({p}%) in a day.', { n: c.pts(r.day.pts), p: r.day.pct }));
+    if (r.shape) part('Across expiries', bt({
+      front: 'The near expiry is {g} points above the month: movement is priced now. Expect wider swings.',
+      back: 'The near expiry is {g} points under the month: calm is priced for now, more later.',
+      flat: 'Near and month are level: nothing special is priced into the next expiry.',
+    }[r.shape], { g: Math.abs(r.gap) }));
+    if (r.lean) part('Skew', bt({
+      puts: 'Puts are {s} points over calls: heavy demand for downside cover. A fall would likely be fast.',
+      calls: 'Calls are about as dear as puts ({s}): upside is being chased. Do not count on a slow grind.',
+      normal: 'Puts are {s} points over calls: the usual lean, no side is in a hurry.',
+    }[r.lean], { s: r.skew }));
+    const list = side.createDiv({ cls: 'vk-tvb-surfexp' });
+    vkLabel(list, tx('By expiry'));
+    for (const e of r.expiries) {
+      const row = list.createDiv();
+      row.createSpan({ text: `${e.expiry.slice(5)} · ${e.dte}${tx('d')}` });
+      row.createSpan({ text: e.em === null ? `${e.iv}%` : `±${c.pts(e.em)}` });
+      row.createSpan({ cls: 'vk-note', text: e.low === null || e.high === null ? '' : `${c.price(e.low)} – ${c.price(e.high)}` });
+    }
+    side.createDiv({ cls: 'vk-note', text: tx('What options are pricing, not a forecast of direction.') });
   }
 
   /** IV rank on a track (with the percentile as a tick), the term's shape and skew, and constant-maturity IV as five dots. */

@@ -279,6 +279,25 @@ function tvSurfaceGrid(vol, spot, span = 0.06, n = 33) {
   return rows.length < 2 ? null : { strikes, rows };
 }
 
+/** What the surface is pricing, from the term table: the nearest expiry with a day left against the one nearest a month,
+ *  its 25Δ put-minus-call, the one-day move its IV implies, and up to four expiries across the curve. */
+function tvSurfaceRead(term, spot) {
+  const all = (term || []).filter((e) => e.iv !== null && e.dte !== null).sort((a, z) => a.dte - z.dte);
+  const live = all.filter((e) => e.dte >= 1);
+  if (!live.length) return null;
+  const closest = (d) => live.reduce((m, e) => (Math.abs(e.dte - d) < Math.abs(m.dte - d) ? e : m));
+  const near = live[0], month = closest(30), r1 = (x) => Math.round(x * 10) / 10;
+  const gap = month === near ? null : r1(near.iv - month.iv);
+  const skew = near.p25 === null || near.c25 === null ? null : r1(near.p25 - near.c25);
+  const day = near.iv / Math.sqrt(252);
+  return {
+    near, month, gap, skew, day: { pct: Math.round(day * 100) / 100, pts: spot ? (spot * day) / 100 : null },
+    shape: gap === null ? null : gap >= 1 ? 'front' : gap <= -1 ? 'back' : 'flat',
+    lean: skew === null ? null : skew >= 6 ? 'puts' : skew <= 1 ? 'calls' : 'normal',
+    expiries: [...new Set([all[0], closest(7), month, live[live.length - 1]])].sort((a, z) => a.dte - z.dte),
+  };
+}
+
 /** Everything in the Option API's snapshot (and ATAS answer, when there is one) besides the levels themselves. */
 function tvOptDeep(snap, atas) {
   const s = snap || {}, l = s.levels || {}, a = atas && atas.ok !== false ? atas : null;
