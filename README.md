@@ -2,6 +2,19 @@
 
 A quiet, local-first trade journal for Obsidian. Every trade is stored as a standard Markdown note in your vault with structured frontmatter, so your data remains portable and readable even without the plugin.
 
+## Screenshots
+
+![Dashboard](screenshots/1-dashboard.png)
+![Journal](screenshots/2-journal.png)
+![Analytics](screenshots/3-analytics.png)
+![Calendar](screenshots/4-calendar.png)
+![Share card](screenshots/5-share-card.png)
+![Study](screenshots/6-study.png)
+
+On a phone:
+
+<img src="screenshots/phone-dashboard.png" width="240"> <img src="screenshots/phone-journal.png" width="240"> <img src="screenshots/phone-study.png" width="240">
+
 ## Features
 
 - **Markdown-native trade log:** Log trades with entry, exit, size, fees, account, session, setups, mistakes, feelings, grade, and plan-adherence notes stored directly in your vault.
