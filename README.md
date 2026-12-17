@@ -8,7 +8,6 @@ A quiet, local-first trade journal for Obsidian. Every trade is stored as a stan
 ![Journal](screenshots/2-journal.png)
 ![Analytics](screenshots/3-analytics.png)
 ![Calendar](screenshots/4-calendar.png)
-![Share card](screenshots/5-share-card.png)
 ![Study](screenshots/6-study.png)
 
 On a phone:
