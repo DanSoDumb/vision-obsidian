@@ -15,6 +15,14 @@ On a phone:
 
 <img src="screenshots/phone-dashboard.png" width="240"> <img src="screenshots/phone-journal.png" width="240"> <img src="screenshots/phone-study.png" width="240">
 
+## Press kit
+
+Logos, the intro teaser and the milestone cards are in [`press-kit/`](press-kit). The screenshots are in [`screenshots/`](screenshots).
+
+![Vision intro](press-kit/elements/vision-intro-teaser.gif)
+
+<img src="press-kit/elements/payout-milestone-5k.png" width="200"> <img src="press-kit/elements/first-payout.png" width="200"> <img src="press-kit/elements/first-evaluation-passed.png" width="200"> <img src="press-kit/elements/payout-milestone-10k.png" width="200">
+
 ## Features
 
 - **Markdown-native trade log:** Log trades with entry, exit, size, fees, account, session, setups, mistakes, feelings, grade, and plan-adherence notes stored directly in your vault.
